@@ -19,7 +19,7 @@ export interface MoveTicketVariables {
 }
 
 interface MoveContext {
-  /** Every cache the move changed, as it was before (the rollback comes next). */
+  /** Every cache the move changed, as it was before, to put back if the server says no. */
   previous: [QueryKey, unknown][];
 }
 
@@ -106,7 +106,9 @@ function moveOnBoard(queryClient: QueryClient, projectKey: string, move: CardMov
  * (`beforeKey`) and below (`afterKey`) it; neither puts it at the bottom.
  *
  * Optimistic (standards §8.5), because a move is small and the server almost always agrees: the
- * board and the ticket show the new status at once. When the last running move finishes, the project's data is fetched
+ * board and the ticket show the new status at once. If the server says no (the ticket was
+ * deleted, or the board changed so a neighbour moved away), every cache goes back to how it was,
+ * and the caller shows why. When the last running move finishes, the project's data is fetched
  * again, so the order, the totals, and My Projects' open counts come from the server; waiting
  * for the last one keeps an earlier answer from undoing a later move on screen.
  */
@@ -145,6 +147,11 @@ export function useMoveTicketMutation(
       );
 
       return { previous };
+    },
+    onError: (_error, _variables, context) => {
+      context?.previous.forEach(([queryKey, data]) => {
+        queryClient.setQueryData(queryKey, data);
+      });
     },
     // The answer is the saved ticket with its new updatedAt, so an edit started now sends the
     // right version (CON-1).

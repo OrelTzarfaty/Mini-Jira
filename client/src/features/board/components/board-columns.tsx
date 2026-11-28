@@ -20,9 +20,10 @@ import type {
 import { useState } from 'react';
 import type { ReactElement, ReactNode } from 'react';
 
+import { ToastMessage } from '@/components/toast-message';
 import { BoardColumn } from '@/features/board/components/board-column';
 import { TicketCardPreview } from '@/features/board/components/ticket-card';
-import { useMoveTicketMutation } from '@/features/board/hooks/use-move-ticket-mutation';
+import { useBoardMoves } from '@/features/board/hooks/use-board-moves';
 import {
   boardCollisionDetection,
   draggedCard,
@@ -60,8 +61,9 @@ interface BoardColumnsProps {
 
 /**
  * The board's columns and moving cards between them (BRD-2, wireframe 03 C): drag with the mouse
- * or a long press on a phone. The card moves at once and the server is told in the background.
- * Dropping a card in its own column changes nothing (reordering is BRD-3).
+ * or a long press on a phone. The card moves at once and the server is told in the background;
+ * if it says no, the card goes back and a message says why. Dropping a card in its own column
+ * changes nothing (reordering is BRD-3).
  */
 export function BoardColumns({
   projectKey,
@@ -69,7 +71,7 @@ export function BoardColumns({
   emptyState,
   className,
 }: BoardColumnsProps): ReactElement {
-  const moveTicket = useMoveTicketMutation(projectKey);
+  const moves = useBoardMoves(projectKey);
   const [drag, setDrag] = useState<Drag | null>(null);
   const sensors = useSensors(
     useSensor(MouseSensor, MOUSE_SENSOR_OPTIONS),
@@ -97,7 +99,7 @@ export function BoardColumns({
     setDrag(null);
 
     if (drag?.target) {
-      moveTicket.mutate({ ticketKey: drag.card.key, move: drag.target });
+      moves.moveCard(drag.card, drag.target);
     }
   }
 
@@ -135,6 +137,7 @@ export function BoardColumns({
           {drag && <TicketCardPreview card={drag.card} />}
         </DragOverlay>
       </DndContext>
+      <ToastMessage tone="error" message={moves.moveError} onDismiss={moves.dismissMoveError} />
     </>
   );
 }

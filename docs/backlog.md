@@ -356,7 +356,7 @@ AC (extra): no conflict check on moves ("last move wins").
 - [x] BE · `PATCH …/tickets/:ticketKey/position`: server computes the rank, updates one row
 - [x] FE · dnd-kit setup: drag a card between columns (UI only)
 - [x] FE · Call the position API with an optimistic update
-- [ ] FE · Rollback + error message when the server rejects
+- [x] FE · Rollback + error message when the server rejects
 - [ ] FE · Keyboard alternative for moving a card: card ⋯ menu "Move to" + dnd-kit keyboard drag (wireframe 03 D)
 - [ ] FE · Status dropdown on the ticket page (view mode) using the same `position` endpoint; revert + error if rejected (wireframe 04 A)
 - [ ] QA · E2E: drag, reload, the status persisted
