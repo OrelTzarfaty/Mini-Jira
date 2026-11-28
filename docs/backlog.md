@@ -350,7 +350,7 @@ AC (extra): up to 50 cards per column ordered by rank, "load more" per column; c
 - [x] QA · "Load more" works on a column with 50+ cards
 
 ### BRD-2 · Drag a card to another column
-Sprint 5 · Size L · Status: To do · Depends on BRD-1
+Sprint 5 · Size L · Status: In progress · Depends on BRD-1
 AC (extra): no conflict check on moves ("last move wins").
 - [ ] BE · Shared `moveTicketSchema` `{ status, beforeKey?, afterKey? }`
 - [ ] BE · `PATCH …/tickets/:ticketKey/position`: server computes the rank, updates one row
