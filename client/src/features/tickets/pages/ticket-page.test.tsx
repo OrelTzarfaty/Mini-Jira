@@ -46,7 +46,8 @@ describe('Ticket page', () => {
     expect(screen.getByText('Bug · WEB-12')).toBeInTheDocument();
     const description = screen.getByRole('region', { name: 'Description' });
     expect(within(description).getByText(/Steps:/).textContent).toBe(TEST_TICKET.description);
-    expect(detailValue('Status')).toHaveTextContent('In Progress');
+    // The status is a dropdown in view mode (BRD-2).
+    expect(screen.getByLabelText('Status')).toHaveValue(Status.IN_PROGRESS);
     expect(detailValue('Assigned to')).toHaveTextContent('Dana Levi');
     expect(detailValue('Created by')).toHaveTextContent('Avi Ben');
     expect(detailValue('Priority')).toHaveTextContent('High');

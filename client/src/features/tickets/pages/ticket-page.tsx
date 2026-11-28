@@ -1,5 +1,5 @@
 import { ArrowLeftIcon, PencilIcon } from 'lucide-react';
-import { useRef, useState } from 'react';
+import { useId, useRef, useState } from 'react';
 import type { ReactElement, ReactNode } from 'react';
 import { flushSync } from 'react-dom';
 import { Link } from 'react-router';
@@ -16,12 +16,13 @@ import { CopyLinkButton } from '@/features/tickets/components/copy-link-button';
 import { DeleteTicketDialog } from '@/features/tickets/components/delete-ticket-dialog';
 import { EditTicketForm } from '@/features/tickets/components/edit-ticket-form';
 import { TicketDetails } from '@/features/tickets/components/ticket-details';
+import { TicketStatusSelect } from '@/features/tickets/components/ticket-status-select';
 import {
   TicketNotFound,
   TicketPageSkeleton,
 } from '@/features/tickets/components/ticket-page-states';
 import { useTicket } from '@/features/tickets/hooks/use-ticket';
-import { TICKET_TYPE_LABELS } from '@/features/tickets/lib/ticket-labels';
+import { STATUS_LABELS, TICKET_TYPE_LABELS } from '@/features/tickets/lib/ticket-labels';
 import { useAutoClearState } from '@/lib/use-auto-clear-state';
 import { useRouteParam } from '@/lib/use-route-param';
 
@@ -33,8 +34,8 @@ const SAVED_MESSAGE_DURATION_MS = 4000;
  * description, and the details panel. Its own URL, so a link to it works after a reload or when
  * shared. Edit switches the page to edit mode (TKT-3, wireframe 04 B); "Assign to me" in the
  * details panel saves the logged-in user as the assignee (TKT-5). Delete shows for the reporter
- * and the project owner (TKT-4). The status dropdown comes with BRD-2; comments and activity
- * with CMT-1 and ACT-1.
+ * and the project owner (TKT-4). The status dropdown changes the status without Edit (BRD-2).
+ * Comments and activity come with CMT-1 and ACT-1.
  */
 export function TicketPage(): ReactElement {
   const project = useCurrentProject();
@@ -134,6 +135,16 @@ export function TicketPage(): ReactElement {
       ) : (
         <TicketView
           ticket={ticket}
+          statusControl={(id) => (
+            <TicketStatusSelect
+              id={id}
+              projectKey={project.key}
+              ticket={ticket}
+              onChanged={(status) => {
+                setSavedMessage(`Status changed to ${STATUS_LABELS[status]}`);
+              }}
+            />
+          )}
           assigneeAction={
             <AssignToMeButton
               projectKey={project.key}
@@ -164,11 +175,16 @@ export function TicketPage(): ReactElement {
 /** The ticket in view mode: the title, the description, and the details panel (wireframe 04 A). */
 function TicketView({
   ticket,
+  statusControl,
   assigneeAction,
 }: {
   ticket: Ticket;
+  /** The status dropdown, given the id its "Status" label points to. */
+  statusControl: (id: string) => ReactNode;
   assigneeAction: ReactNode;
 }): ReactElement {
+  const statusId = useId();
+
   return (
     <>
       <header className="grid gap-1">
@@ -185,7 +201,11 @@ function TicketView({
           aria-label="Details"
           className="border-y py-4 md:col-start-2 md:row-start-1 md:rounded-lg md:border md:p-4"
         >
-          <TicketDetails ticket={ticket} assigneeAction={assigneeAction} />
+          <TicketDetails
+            ticket={ticket}
+            assigneeAction={assigneeAction}
+            statusControl={{ id: statusId, control: statusControl(statusId) }}
+          />
         </aside>
         <section
           aria-labelledby="ticket-description"
