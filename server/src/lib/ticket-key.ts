@@ -1,4 +1,4 @@
-import { PROJECT_KEY_MAX_LENGTH, PROJECT_KEY_MIN_LENGTH } from '@mini-jira/shared';
+import { TICKET_KEY_PATTERN } from '@mini-jira/shared';
 
 /**
  * TKT-1 (architecture §8): a ticket key such as `WEB-12` is the project key, a dash, and the
@@ -11,12 +11,6 @@ export interface TicketKeyParts {
 
 // The largest value of a PostgreSQL INTEGER column (Ticket.number); a bigger number can't exist.
 const MAX_TICKET_NUMBER = 2_147_483_647;
-
-// A stored project key (uppercase A-Z), a dash, and a positive number without leading zeros, so
-// each ticket has exactly one key ("WEB-012" and "web-12" are not keys).
-const TICKET_KEY_PATTERN = new RegExp(
-  `^([A-Z]{${PROJECT_KEY_MIN_LENGTH},${PROJECT_KEY_MAX_LENGTH}})-([1-9][0-9]*)$`,
-);
 
 /** `formatTicketKey('WEB', 12)` → `'WEB-12'`. */
 export function formatTicketKey(projectKey: string, number: number): string {

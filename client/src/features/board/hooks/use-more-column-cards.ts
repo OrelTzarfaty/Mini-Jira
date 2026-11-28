@@ -4,7 +4,7 @@ import { useInfiniteQuery } from '@tanstack/react-query';
 import type { InfiniteData, UseInfiniteQueryResult } from '@tanstack/react-query';
 
 import { apiRequest } from '@/api/client';
-import { boardQueryKey } from '@/api/query-keys';
+import { moreColumnCardsQueryKey } from '@/api/query-keys';
 
 interface MoreColumnCardsOptions {
   projectKey: string;
@@ -28,7 +28,7 @@ export function useMoreColumnCards({
   enabled,
 }: MoreColumnCardsOptions): UseInfiniteQueryResult<InfiniteData<BoardColumn>> {
   return useInfiniteQuery({
-    queryKey: [...boardQueryKey(projectKey), 'column', status, firstCursor],
+    queryKey: moreColumnCardsQueryKey(projectKey, status, firstCursor),
     queryFn: ({ pageParam, signal }) =>
       apiRequest(
         `/projects/${encodeURIComponent(projectKey)}/board/columns/${status}?cursor=${encodeURIComponent(pageParam)}`,

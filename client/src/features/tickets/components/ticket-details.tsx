@@ -11,11 +11,24 @@ import {
 } from '@/features/tickets/lib/ticket-labels';
 import { formatCalendarDate, formatDateTime } from '@/lib/format-date';
 
-/** One "label: value" pair of the details list. */
-function Detail({ label, children }: { label: string; children: ReactNode }): ReactElement {
+/**
+ * One "label: value" pair of the details list. `labelFor` makes the label a real label for the
+ * control in the value, such as the status dropdown.
+ */
+function Detail({
+  label,
+  labelFor,
+  children,
+}: {
+  label: string;
+  labelFor?: string;
+  children: ReactNode;
+}): ReactElement {
   return (
     <div className="grid grid-cols-[7rem_1fr] items-center gap-2 md:grid-cols-1 md:gap-1">
-      <dt className="text-sm text-muted-foreground">{label}</dt>
+      <dt className="text-sm text-muted-foreground">
+        {labelFor ? <label htmlFor={labelFor}>{label}</label> : label}
+      </dt>
       <dd className="min-w-0 text-sm">{children}</dd>
     </div>
   );
@@ -58,18 +71,24 @@ function DueDate({ ticket }: { ticket: Ticket }): ReactElement {
 /**
  * The ticket's details panel (wireframe 04 A, TKT-2): who has it and who made it, the status,
  * priority, type, due date, and dates. `assigneeAction` goes under the assignee: the page's
- * "Assign to me" (TKT-5). The Estimate waits for the mentor's OK (DOC-5), so it isn't shown.
+ * "Assign to me" (TKT-5). `statusControl` replaces the status text: the page's status dropdown
+ * (BRD-2), labelled by "Status" through its `id`. The Estimate waits for the mentor's OK (DOC-5),
+ * so it isn't shown.
  */
 export function TicketDetails({
   ticket,
   assigneeAction,
+  statusControl,
 }: {
   ticket: Ticket;
   assigneeAction?: ReactNode;
+  statusControl?: { id: string; control: ReactNode };
 }): ReactElement {
   return (
     <dl className="grid gap-3 md:gap-4">
-      <Detail label="Status">{STATUS_LABELS[ticket.status]}</Detail>
+      <Detail label="Status" labelFor={statusControl?.id}>
+        {statusControl ? statusControl.control : STATUS_LABELS[ticket.status]}
+      </Detail>
       <Detail label="Assigned to">
         <div className="grid gap-1">
           {ticket.assignee ? (

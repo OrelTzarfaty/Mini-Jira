@@ -301,6 +301,33 @@ describe('GET /api/openapi.json', () => {
     ]);
   });
 
+  it('BRD-2: documents the move-ticket endpoint with its parameters, body and responses', async () => {
+    const spec = await getSpec();
+    const operation = spec.paths['/projects/{projectKey}/tickets/{ticketKey}/position']?.patch;
+
+    expect(Object.keys(operation?.responses ?? {})).toEqual([
+      '200',
+      '400',
+      '401',
+      '403',
+      '404',
+      '413',
+      '500',
+    ]);
+    expect(operation?.parameters).toEqual([
+      expect.objectContaining({ name: 'projectKey', in: 'path', required: true }),
+      expect.objectContaining({ name: 'ticketKey', in: 'path', required: true }),
+    ]);
+    const request = spec.components.schemas.MoveTicketRequest as unknown as {
+      required: string[];
+      properties: Record<string, unknown>;
+      additionalProperties: boolean;
+    };
+    expect(request.required).toEqual(['status']);
+    expect(Object.keys(request.properties)).toEqual(['status', 'beforeKey', 'afterKey']);
+    expect(request.additionalProperties).toBe(false);
+  });
+
   it('SETUP-3: builds the error schema from the shared error codes', async () => {
     const spec = await getSpec();
 

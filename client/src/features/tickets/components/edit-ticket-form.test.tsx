@@ -159,7 +159,8 @@ describe('Edit ticket (TKT-3)', () => {
     answer();
 
     expect(await screen.findByText('Changes saved')).toBeInTheDocument();
-    expect(detailValue('Status')).toHaveTextContent('Done');
+    // View mode shows the status in its dropdown (BRD-2).
+    expect(screen.getByLabelText('Status')).toHaveValue(Status.DONE);
   });
 
   it('TKT-3, CON-1: a 409 says someone else updated the ticket and keeps the form and the input', async () => {

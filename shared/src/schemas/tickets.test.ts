@@ -4,7 +4,11 @@ import {
   createTicketSchema,
   DUE_DATE_FORMAT_MESSAGE,
   INVALID_ASSIGNEE_ID_MESSAGE,
+  INVALID_TICKET_KEY_MESSAGE,
+  MOVE_NEIGHBORS_SAME_MESSAGE,
+  moveTicketSchema,
   TICKET_DESCRIPTION_MAX_LENGTH,
+  TICKET_KEY_PATTERN,
   TICKET_TITLE_MAX_LENGTH,
   TICKET_UPDATE_EMPTY_MESSAGE,
   TICKET_UPDATED_AT_MESSAGE,
@@ -255,5 +259,77 @@ describe('ticketSchema', () => {
     expect(ticketSchema.parse({ ...ticket, rank: 'a0', projectId: 'p', reporterId: 'r' })).toEqual(
       ticket,
     );
+  });
+});
+
+describe('moveTicketSchema', () => {
+  const issuesFor = (input: unknown): { path: string; message: string }[] => {
+    const result = moveTicketSchema.safeParse(input);
+    if (result.success) return [];
+
+    return result.error.issues.map((issue) => ({
+      path: issue.path.join('.'),
+      message: issue.message,
+    }));
+  };
+
+  it('BRD-2: a status alone means the bottom of that column (both neighbours null)', () => {
+    expect(moveTicketSchema.parse({ status: 'IN_PROGRESS' })).toEqual({
+      status: 'IN_PROGRESS',
+      beforeKey: null,
+      afterKey: null,
+    });
+  });
+
+  it('BRD-2: accepts both neighbours, and null for "no card on that side"', () => {
+    expect(
+      moveTicketSchema.parse({ status: 'DONE', beforeKey: 'WEB-1', afterKey: 'WEB-12' }),
+    ).toEqual({ status: 'DONE', beforeKey: 'WEB-1', afterKey: 'WEB-12' });
+    expect(moveTicketSchema.parse({ status: 'TODO', beforeKey: null, afterKey: 'AB-7' })).toEqual({
+      status: 'TODO',
+      beforeKey: null,
+      afterKey: 'AB-7',
+    });
+  });
+
+  it('BRD-2: the status is required and must be one of the four', () => {
+    expect(issuesFor({ beforeKey: 'WEB-1' })).toEqual([
+      { path: 'status', message: 'Status must be TODO, IN_PROGRESS, IN_REVIEW or DONE' },
+    ]);
+    expect(issuesFor({ status: 'done' })).toEqual([
+      { path: 'status', message: 'Status must be TODO, IN_PROGRESS, IN_REVIEW or DONE' },
+    ]);
+  });
+
+  it.each(['web-1', 'WEB-01', 'WEB-0', 'WEB12', 'W-1', 'WEBSITE-1', ' WEB-1', '', 12])(
+    'BRD-2: rejects %j as a neighbour key',
+    (key) => {
+      expect(issuesFor({ status: 'TODO', beforeKey: key })).toEqual([
+        { path: 'beforeKey', message: INVALID_TICKET_KEY_MESSAGE },
+      ]);
+      expect(issuesFor({ status: 'TODO', afterKey: key })).toEqual([
+        { path: 'afterKey', message: INVALID_TICKET_KEY_MESSAGE },
+      ]);
+    },
+  );
+
+  it('BRD-2: the same card above and below is a 400 on afterKey', () => {
+    expect(issuesFor({ status: 'TODO', beforeKey: 'WEB-3', afterKey: 'WEB-3' })).toEqual([
+      { path: 'afterKey', message: MOVE_NEIGHBORS_SAME_MESSAGE },
+    ]);
+  });
+
+  it.each(['rank', 'updatedAt', 'title', 'position'])(
+    'BRD-2: rejects the unknown field %s',
+    (field) => {
+      const result = moveTicketSchema.safeParse({ status: 'TODO', [field]: 'x' });
+
+      expect(result.success).toBe(false);
+      expect(result.error?.issues[0]).toMatchObject({ code: 'unrecognized_keys', keys: [field] });
+    },
+  );
+
+  it('TKT-2: the key pattern captures the project key and the number', () => {
+    expect(TICKET_KEY_PATTERN.exec('WEB-12')?.slice(1)).toEqual(['WEB', '12']);
   });
 });
