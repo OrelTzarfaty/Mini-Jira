@@ -3,6 +3,8 @@ import type { BoardCard, BoardColumn as BoardColumnData } from '@mini-jira/share
 import {
   DndContext,
   DragOverlay,
+  KeyboardCode,
+  KeyboardSensor,
   MeasuringStrategy,
   MouseSensor,
   TouchSensor,
@@ -10,9 +12,11 @@ import {
   useSensors,
 } from '@dnd-kit/core';
 import type {
+  DragEndEvent,
   DragMoveEvent,
   DragOverEvent,
   DragStartEvent,
+  KeyboardSensorOptions,
   MeasuringConfiguration,
   MouseSensorOptions,
   TouchSensorOptions,
@@ -26,11 +30,13 @@ import { TicketCardPreview } from '@/features/board/components/ticket-card';
 import { useBoardMoves } from '@/features/board/hooks/use-board-moves';
 import {
   boardCollisionDetection,
+  boardKeyboardCoordinates,
   draggedCard,
   dropTargetFor,
   isSameDropTarget,
 } from '@/features/board/lib/board-drag';
 import type { DropTarget } from '@/features/board/lib/board-drag';
+import { DRAG_INSTRUCTIONS, dragAnnouncements } from '@/features/board/lib/drag-announcements';
 
 // A mouse drag starts after 5px, so a click still opens the ticket.
 const MOUSE_SENSOR_OPTIONS: MouseSensorOptions = { activationConstraint: { distance: 5 } };
@@ -38,6 +44,17 @@ const MOUSE_SENSOR_OPTIONS: MouseSensorOptions = { activationConstraint: { dista
 // scrolls the board sideways (wireframe 03 H).
 const TOUCH_SENSOR_OPTIONS: TouchSensorOptions = {
   activationConstraint: { delay: 250, tolerance: 5 },
+};
+// Wireframe 03 D: Space picks the card up and drops it, Escape cancels. Enter keeps opening the
+// ticket, so it only drops (it never starts a drag), and Tab cancels instead of dropping where
+// the card happens to be.
+const KEYBOARD_SENSOR_OPTIONS: KeyboardSensorOptions = {
+  keyboardCodes: {
+    start: [KeyboardCode.Space],
+    cancel: [KeyboardCode.Esc, KeyboardCode.Tab],
+    end: [KeyboardCode.Space, KeyboardCode.Enter],
+  },
+  coordinateGetter: boardKeyboardCoordinates,
 };
 // The drop slot pushes the cards below it down, so they are measured again while dragging.
 const MEASURING: MeasuringConfiguration = {
@@ -60,10 +77,10 @@ interface BoardColumnsProps {
 }
 
 /**
- * The board's columns and moving cards between them (BRD-2, wireframe 03 C): drag with the mouse
- * or a long press on a phone. The card moves at once and the server is told in the background;
- * if it says no, the card goes back and a message says why. Dropping a card in its own column
- * changes nothing (reordering is BRD-3).
+ * The board's columns and moving cards between them (BRD-2, wireframe 03 C and D): drag with
+ * the mouse, a long press on a phone, or the keyboard, or use a card's ⋯ menu. The card moves
+ * at once and the server is told in the background; if it says no, the card goes back and a
+ * message says why. Dropping a card in its own column changes nothing (reordering is BRD-3).
  */
 export function BoardColumns({
   projectKey,
@@ -76,12 +93,14 @@ export function BoardColumns({
   const sensors = useSensors(
     useSensor(MouseSensor, MOUSE_SENSOR_OPTIONS),
     useSensor(TouchSensor, TOUCH_SENSOR_OPTIONS),
+    useSensor(KeyboardSensor, KEYBOARD_SENSOR_OPTIONS),
   );
 
   function handleDragStart({ active }: DragStartEvent): void {
     const card = draggedCard(active);
 
     if (card) {
+      moves.clearFocusRequest();
       setDrag({ card, height: active.rect.current.initial?.height ?? 0, target: null });
     }
   }
@@ -95,11 +114,13 @@ export function BoardColumns({
   }
 
   // The card lands where the slot was shown, so the drop matches what the user saw.
-  function handleDragEnd(): void {
+  function handleDragEnd({ activatorEvent }: DragEndEvent): void {
     setDrag(null);
 
     if (drag?.target) {
-      moves.moveCard(drag.card, drag.target);
+      // After a keyboard drop the focus follows the card; a mouse drop doesn't move it.
+      const focusTarget = activatorEvent instanceof KeyboardEvent ? 'card' : null;
+      moves.moveCard(drag.card, drag.target, focusTarget);
     }
   }
 
@@ -109,6 +130,10 @@ export function BoardColumns({
         sensors={sensors}
         collisionDetection={boardCollisionDetection}
         measuring={MEASURING}
+        accessibility={{
+          announcements: dragAnnouncements(() => drag?.target ?? null),
+          screenReaderInstructions: DRAG_INSTRUCTIONS,
+        }}
         onDragStart={handleDragStart}
         // Also on "over": when a column scrolls under a resting card, dnd-kit reports the new
         // card under it after the move event.
@@ -128,6 +153,12 @@ export function BoardColumns({
               emptyState={column.status === Status.TODO ? emptyState : undefined}
               dropTarget={drag?.target?.status === column.status ? drag.target : null}
               dropSlotHeight={drag?.height ?? 0}
+              focusRequest={moves.focusRequest}
+              onFocusDone={moves.clearFocusRequest}
+              onMoveTo={(card, status) => {
+                // The ⋯ menu: the bottom of the column (no neighbours), focus back on its ⋯.
+                moves.moveCard(card, { status }, 'menu');
+              }}
             />
           ))}
         </div>

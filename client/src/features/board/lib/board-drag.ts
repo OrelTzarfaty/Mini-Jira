@@ -1,4 +1,4 @@
-import { boardCardSchema, Status } from '@mini-jira/shared';
+import { boardCardSchema, BOARD_STATUSES, Status } from '@mini-jira/shared';
 import type { BoardCard } from '@mini-jira/shared';
 import { closestCenter, pointerWithin } from '@dnd-kit/core';
 import type {
@@ -6,7 +6,9 @@ import type {
   ClientRect,
   CollisionDetection,
   DroppableContainer,
+  KeyboardCoordinateGetter,
   Over,
+  UniqueIdentifier,
 } from '@dnd-kit/core';
 import { z } from 'zod';
 
@@ -132,4 +134,83 @@ export const boardCollisionDetection: CollisionDetection = (args) => {
   const [nearestCard] = closestCenter({ ...args, droppableContainers: cardsInColumn });
 
   return [nearestCard ?? column];
+};
+
+// How far past a card's edge a keyboard step puts the dragged card's middle: just enough to be
+// on that side of it.
+const KEYBOARD_STEP_PAST_EDGE_PX = 1;
+
+/** The rectangles of the given cards that dnd-kit measured, from the top of the column down. */
+function cardRectsFromTop(
+  containers: readonly DroppableContainer[],
+  rectFor: (id: UniqueIdentifier) => ClientRect | undefined,
+): ClientRect[] {
+  return containers.flatMap(({ id }) => rectFor(id) ?? []).sort((a, b) => a.top - b.top);
+}
+
+/**
+ * The keyboard drag (BRD-2, wireframe 03 D): ← and → jump to the middle of the next column,
+ * ↑ and ↓ step past the next card in the column, so every key press means one place. dnd-kit
+ * moves the dragged card to the returned top-left corner and finds the drop target from there.
+ */
+export const boardKeyboardCoordinates: KeyboardCoordinateGetter = (event, { context }) => {
+  const { active, collisionRect, droppableContainers, droppableRects, over } = context;
+
+  if (!active || !collisionRect) {
+    return undefined;
+  }
+
+  const containers = droppableContainers.getEnabled();
+  const rectFor = (id: UniqueIdentifier): ClientRect | undefined => droppableRects.get(id);
+  const overData = over ? dropData(over) : null;
+  const currentStatus = overData?.status ?? draggedCard(active)?.status;
+  const middleY = centerY(collisionRect);
+
+  switch (event.code) {
+    case 'ArrowLeft':
+    case 'ArrowRight': {
+      const currentIndex = BOARD_STATUSES.findIndex((status) => status === currentStatus);
+      const step = event.code === 'ArrowRight' ? 1 : -1;
+      const nextStatus = BOARD_STATUSES[currentIndex + step];
+      const nextRect = nextStatus ? rectFor(columnDropId(nextStatus)) : undefined;
+
+      if (!nextRect) {
+        return undefined;
+      }
+      event.preventDefault();
+
+      return {
+        x: nextRect.left + (nextRect.width - collisionRect.width) / 2,
+        y: collisionRect.top,
+      };
+    }
+    case 'ArrowUp':
+    case 'ArrowDown': {
+      const cardRects = cardRectsFromTop(
+        containersOfType(containers, 'card').filter(
+          (container) =>
+            container.id !== active.id && dropData(container)?.status === currentStatus,
+        ),
+        rectFor,
+      );
+      const isDown = event.code === 'ArrowDown';
+      const nextRect = isDown
+        ? // ">=": a card whose middle is level with the dragged card's is still below it (as in
+          // dropTargetFor), so ↓ goes past it.
+          cardRects.find((rect) => centerY(rect) >= middleY)
+        : cardRects.findLast((rect) => centerY(rect) < middleY);
+
+      if (!nextRect) {
+        return undefined;
+      }
+      event.preventDefault();
+      const newMiddleY = isDown
+        ? nextRect.top + nextRect.height + KEYBOARD_STEP_PAST_EDGE_PX
+        : nextRect.top - KEYBOARD_STEP_PAST_EDGE_PX;
+
+      return { x: collisionRect.left, y: newMiddleY - collisionRect.height / 2 };
+    }
+    default:
+      return undefined;
+  }
 };

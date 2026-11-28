@@ -1,4 +1,4 @@
-import type { BoardCard, BoardColumn as BoardColumnData } from '@mini-jira/shared';
+import type { BoardCard, BoardColumn as BoardColumnData, Status } from '@mini-jira/shared';
 import { useDroppable } from '@dnd-kit/core';
 import { Loader2Icon } from 'lucide-react';
 import { Fragment, useId, useState } from 'react';
@@ -6,10 +6,23 @@ import type { ReactElement, ReactNode } from 'react';
 
 import { Button } from '@/components/ui/button';
 import { MovableTicketCard } from '@/features/board/components/movable-ticket-card';
+import type { CardFocusTarget } from '@/features/board/components/movable-ticket-card';
 import { useMoreColumnCards } from '@/features/board/hooks/use-more-column-cards';
 import { columnDropId } from '@/features/board/lib/board-drag';
 import type { ColumnDropData, DropTarget } from '@/features/board/lib/board-drag';
 import { STATUS_LABELS } from '@/features/tickets/lib/ticket-labels';
+
+/**
+ * Where the focus goes after a move by keyboard or menu (BRD-2): the moved card in its new
+ * column, so the user can go on from there. A move to the bottom of a column with unloaded cards
+ * puts the card out of sight, so then the column's "Load more" gets it (`orLoadMore`).
+ */
+export interface FocusRequest {
+  ticketKey: string;
+  status: Status;
+  target: CardFocusTarget;
+  orLoadMore: boolean;
+}
 
 interface BoardColumnProps {
   projectKey: string;
@@ -20,6 +33,9 @@ interface BoardColumnProps {
   dropTarget: DropTarget | null;
   /** The dragged card's height, so the slot it would land in has the same size. */
   dropSlotHeight: number;
+  focusRequest: FocusRequest | null;
+  onFocusDone: () => void;
+  onMoveTo: (card: BoardCard, status: Status) => void;
 }
 
 /** Where the drop slot goes among the cards: right below `beforeKey`, else right above `afterKey`. */
@@ -57,6 +73,9 @@ export function BoardColumn({
   emptyState,
   dropTarget,
   dropSlotHeight,
+  focusRequest,
+  onFocusDone,
+  onMoveTo,
 }: BoardColumnProps): ReactElement {
   const headingId = useId();
   const [isMoreRequested, setIsMoreRequested] = useState(false);
@@ -78,6 +97,35 @@ export function BoardColumn({
   };
   const { setNodeRef } = useDroppable({ id: columnDropId(column.status), data: dropData });
   const slotIndex = dropTarget ? dropSlotIndex(cards, dropTarget) : -1;
+  const focusRequestHere = focusRequest?.status === column.status ? focusRequest : null;
+  const requestedIndex = cards.findIndex(({ key }) => key === focusRequestHere?.ticketKey);
+  const isLoadMoreFocused =
+    focusRequestHere !== null && requestedIndex === -1 && focusRequestHere.orLoadMore && hasMore;
+
+  function focusTargetAt(index: number): CardFocusTarget | undefined {
+    if (index === firstAddedIndex) {
+      return 'card';
+    }
+
+    return index === requestedIndex ? focusRequestHere?.target : undefined;
+  }
+
+  /** The focus has landed: forget what asked for it, so it doesn't jump there again. */
+  function handleFocused(index: number): void {
+    if (index === firstAddedIndex) {
+      setFirstAddedIndex(null);
+    } else {
+      onFocusDone();
+    }
+  }
+
+  function focusLoadMore(button: HTMLButtonElement | null): void {
+    if (button) {
+      button.focus();
+      onFocusDone();
+    }
+  }
+
   function handleLoadMore(): void {
     setFirstAddedIndex(cards.length);
 
@@ -120,9 +168,12 @@ export function BoardColumn({
                   card={card}
                   previousKey={cards[index - 1]?.key ?? null}
                   nextKey={cards[index + 1]?.key ?? null}
-                  focusTarget={index === firstAddedIndex ? 'card' : undefined}
+                  focusTarget={focusTargetAt(index)}
                   onFocused={() => {
-                    setFirstAddedIndex(null);
+                    handleFocused(index);
+                  }}
+                  onMoveTo={(status) => {
+                    onMoveTo(card, status);
                   }}
                 />
               </Fragment>
@@ -137,6 +188,7 @@ export function BoardColumn({
         )}
         {hasMore && (
           <Button
+            ref={isLoadMoreFocused ? focusLoadMore : undefined}
             variant="outline"
             className="bg-background"
             disabled={more.isFetching}

@@ -1,12 +1,13 @@
-import type { BoardCard } from '@mini-jira/shared';
+import type { BoardCard, Status } from '@mini-jira/shared';
 import { useDraggable, useDroppable } from '@dnd-kit/core';
 import type { ReactElement } from 'react';
 
+import { CardMenu } from '@/features/board/components/card-menu';
 import { TicketCard } from '@/features/board/components/ticket-card';
 import type { CardDropData, DragData } from '@/features/board/lib/board-drag';
 
-/** Which part of a card gets the focus: the card itself ("Load more" focuses the first added). */
-export type CardFocusTarget = 'card';
+/** Which part of a card gets the focus: the card itself, or its ⋯ button. */
+export type CardFocusTarget = 'card' | 'menu';
 
 interface MovableTicketCardProps {
   projectKey: string;
@@ -17,11 +18,12 @@ interface MovableTicketCardProps {
   /** Puts the focus here once the card is on screen, then calls onFocused. */
   focusTarget?: CardFocusTarget;
   onFocused: () => void;
+  onMoveTo: (status: Status) => void;
 }
 
 /**
  * A board card that can be dragged and dropped on (BRD-2): the card is the drag handle (mouse,
- * or a long press on a phone).
+ * a long press on a phone, or Space on the keyboard), and its ⋯ menu moves it without dragging.
  * While it is dragged, its place shows an empty dashed slot (wireframe 03 C); the link stays in
  * the page underneath, so a keyboard drag keeps its focus.
  */
@@ -32,6 +34,7 @@ export function MovableTicketCard({
   nextKey,
   focusTarget,
   onFocused,
+  onMoveTo,
 }: MovableTicketCardProps): ReactElement {
   const dropData: CardDropData = {
     type: 'card',
@@ -75,6 +78,13 @@ export function MovableTicketCard({
           ...draggable.listeners,
           'aria-describedby': draggable.attributes['aria-describedby'],
         }}
+        menu={
+          <CardMenu
+            card={card}
+            ref={focusTarget === 'menu' ? focusOnce : undefined}
+            onMoveTo={onMoveTo}
+          />
+        }
       />
       {draggable.isDragging && (
         <span
