@@ -7,6 +7,7 @@ import {
   DESCRIPTION_CONTROL_CHARACTER,
   requiredString,
 } from './common.js';
+import { PROJECT_KEY_MAX_LENGTH, PROJECT_KEY_MIN_LENGTH } from './projects.js';
 
 export const TICKET_TITLE_MAX_LENGTH = 120;
 // TKT-1: room for a detailed bug report (steps, expected and actual result, a pasted log
@@ -161,3 +162,49 @@ export const updateTicketSchema = z
 export type UpdateTicketFormValues = z.input<typeof updateTicketSchema>;
 /** What the server works with: a missing field is undefined (unchanged), a cleared one null. */
 export type UpdateTicketInput = z.output<typeof updateTicketSchema>;
+
+// TKT-2, BRD-2: a ticket key as it appears in URLs and bodies: a stored project key (uppercase
+// A-Z), a dash, and a positive number without leading zeros (WEB-12; not web-12 or WEB-012).
+// The groups capture the project key and the number; the server also checks the number fits.
+export const TICKET_KEY_PATTERN = new RegExp(
+  `^([A-Z]{${PROJECT_KEY_MIN_LENGTH},${PROJECT_KEY_MAX_LENGTH}})-([1-9][0-9]*)$`,
+);
+
+export const INVALID_TICKET_KEY_MESSAGE = 'Must be a ticket key such as WEB-12';
+// BRD-2: one message for a neighbour that doesn't exist, is in another project, or is in another
+// column, so the answer is the same however the client got it wrong.
+export const MOVE_NEIGHBOR_NOT_IN_COLUMN_MESSAGE =
+  'Must be a ticket of this project in the target column';
+export const MOVE_NEIGHBOR_IS_MOVED_TICKET_MESSAGE = 'Must not be the ticket that is moved';
+export const MOVE_NEIGHBORS_SAME_MESSAGE = 'beforeKey and afterKey must be different tickets';
+
+// Missing and null both mean "no card on that side".
+const neighborKeySchema = z
+  .string(INVALID_TICKET_KEY_MESSAGE)
+  .regex(TICKET_KEY_PATTERN, INVALID_TICKET_KEY_MESSAGE)
+  .nullish()
+  .transform((key) => key ?? null);
+
+// BRD-2, BRD-3 (architecture §10.2): the `PATCH .../tickets/:ticketKey/position` body. The
+// target column, and the cards the moved card ends up between, as the client sees them:
+// - `beforeKey`: the card directly ABOVE the moved card (it goes right below it),
+// - `afterKey`: the card directly BELOW the moved card (it goes right above it).
+// The names follow rankBetween(before, after) on the server: "before" sorts first. Neither sent:
+// the bottom of the column (the ticket page's status dropdown). The server computes the rank, so
+// the client never sends one. No `updatedAt`: board moves don't use the conflict check ("last
+// move wins", architecture §11). Strict, so any other field is a 400.
+export const moveTicketSchema = z
+  .strictObject({
+    status: ticketStatusSchema,
+    beforeKey: neighborKeySchema,
+    afterKey: neighborKeySchema,
+  })
+  .refine((input) => input.beforeKey === null || input.beforeKey !== input.afterKey, {
+    error: MOVE_NEIGHBORS_SAME_MESSAGE,
+    path: ['afterKey'],
+  });
+
+/** What the client sends to move a card. */
+export type MoveTicketFormValues = z.input<typeof moveTicketSchema>;
+/** What the server works with: a missing neighbour is null. */
+export type MoveTicketInput = z.output<typeof moveTicketSchema>;
