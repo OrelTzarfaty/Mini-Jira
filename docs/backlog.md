@@ -354,7 +354,7 @@ Sprint 5 · Size L · Status: In progress · Depends on BRD-1
 AC (extra): no conflict check on moves ("last move wins").
 - [x] BE · Shared `moveTicketSchema` `{ status, beforeKey?, afterKey? }`
 - [x] BE · `PATCH …/tickets/:ticketKey/position`: server computes the rank, updates one row
-- [ ] FE · dnd-kit setup: drag a card between columns (UI only)
+- [x] FE · dnd-kit setup: drag a card between columns (UI only)
 - [ ] FE · Call the position API with an optimistic update
 - [ ] FE · Rollback + error message when the server rejects
 - [ ] FE · Keyboard alternative for moving a card: card ⋯ menu "Move to" + dnd-kit keyboard drag (wireframe 03 D)

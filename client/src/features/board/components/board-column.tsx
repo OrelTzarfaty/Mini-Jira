@@ -1,11 +1,14 @@
 import type { BoardCard, BoardColumn as BoardColumnData } from '@mini-jira/shared';
+import { useDroppable } from '@dnd-kit/core';
 import { Loader2Icon } from 'lucide-react';
-import { useId, useState } from 'react';
+import { Fragment, useId, useState } from 'react';
 import type { ReactElement, ReactNode } from 'react';
 
 import { Button } from '@/components/ui/button';
-import { TicketCard } from '@/features/board/components/ticket-card';
+import { MovableTicketCard } from '@/features/board/components/movable-ticket-card';
 import { useMoreColumnCards } from '@/features/board/hooks/use-more-column-cards';
+import { columnDropId } from '@/features/board/lib/board-drag';
+import type { ColumnDropData, DropTarget } from '@/features/board/lib/board-drag';
 import { STATUS_LABELS } from '@/features/tickets/lib/ticket-labels';
 
 interface BoardColumnProps {
@@ -13,6 +16,23 @@ interface BoardColumnProps {
   column: BoardColumnData;
   /** Shown in place of the cards when the column has none (the empty board, wireframe 03 G). */
   emptyState?: ReactNode;
+  /** Where the dragged card would land in this column, shown as a dashed slot (wireframe 03 C). */
+  dropTarget: DropTarget | null;
+  /** The dragged card's height, so the slot it would land in has the same size. */
+  dropSlotHeight: number;
+}
+
+/** Where the drop slot goes among the cards: right below `beforeKey`, else right above `afterKey`. */
+function dropSlotIndex(cards: readonly BoardCard[], { beforeKey, afterKey }: DropTarget): number {
+  const beforeIndex = cards.findIndex(({ key }) => key === beforeKey);
+
+  if (beforeIndex !== -1) {
+    return beforeIndex + 1;
+  }
+
+  const afterIndex = cards.findIndex(({ key }) => key === afterKey);
+
+  return afterIndex === -1 ? cards.length : afterIndex;
 }
 
 /**
@@ -28,9 +48,16 @@ function uniqueCards(pages: readonly BoardCard[][]): BoardCard[] {
 /**
  * One status column of the board (wireframe 03 A): the status name and the total number of
  * tickets in it, then its cards in rank order. The cards scroll on their own, so the header
- * stays visible in a long column. "Load more" adds the next 50 cards when there are more.
+ * stays visible in a long column. "Load more" adds the next 50 cards when there are more. The
+ * whole column is a drop area (BRD-2), so a card can also land in an empty column.
  */
-export function BoardColumn({ projectKey, column, emptyState }: BoardColumnProps): ReactElement {
+export function BoardColumn({
+  projectKey,
+  column,
+  emptyState,
+  dropTarget,
+  dropSlotHeight,
+}: BoardColumnProps): ReactElement {
   const headingId = useId();
   const [isMoreRequested, setIsMoreRequested] = useState(false);
   // The first card that "Load more" adds gets focus, so focus isn't lost when the button goes.
@@ -44,15 +71,13 @@ export function BoardColumn({ projectKey, column, emptyState }: BoardColumnProps
   const extraPages = more.data?.pages ?? [];
   const cards = uniqueCards([column.items, ...extraPages.map((page) => page.items)]);
   const hasMore = more.data ? more.hasNextPage : column.nextCursor !== null;
-
-  /** Focuses the first added card once it is on screen, then forgets it. */
-  function focusFirstAddedCard(link: HTMLAnchorElement | null): void {
-    if (link) {
-      link.focus();
-      setFirstAddedIndex(null);
-    }
-  }
-
+  const dropData: ColumnDropData = {
+    type: 'column',
+    status: column.status,
+    lastKey: cards.at(-1)?.key ?? null,
+  };
+  const { setNodeRef } = useDroppable({ id: columnDropId(column.status), data: dropData });
+  const slotIndex = dropTarget ? dropSlotIndex(cards, dropTarget) : -1;
   function handleLoadMore(): void {
     setFirstAddedIndex(cards.length);
 
@@ -68,7 +93,7 @@ export function BoardColumn({ projectKey, column, emptyState }: BoardColumnProps
   }
 
   return (
-    <section aria-labelledby={headingId} className={COLUMN_CLASSES}>
+    <section ref={setNodeRef} aria-labelledby={headingId} className={COLUMN_CLASSES}>
       <h2
         id={headingId}
         className="flex items-baseline justify-between gap-2 px-3 pt-3 pb-2 text-sm font-medium"
@@ -83,19 +108,26 @@ export function BoardColumn({ projectKey, column, emptyState }: BoardColumnProps
       {/* relative: the screen-reader-only text (position absolute) stays inside the scrolling area;
           without it, the text of the last cards would stretch the whole page. */}
       <div className="relative flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-3 pt-1 pb-3">
-        {cards.length === 0 ? (
+        {cards.length === 0 && !dropTarget ? (
           emptyState
         ) : (
           <ul className="flex flex-col gap-2">
             {cards.map((card, index) => (
-              <li key={card.id}>
-                <TicketCard
+              <Fragment key={card.id}>
+                {index === slotIndex && <DropSlot height={dropSlotHeight} />}
+                <MovableTicketCard
                   projectKey={projectKey}
                   card={card}
-                  ref={index === firstAddedIndex ? focusFirstAddedCard : undefined}
+                  previousKey={cards[index - 1]?.key ?? null}
+                  nextKey={cards[index + 1]?.key ?? null}
+                  focusTarget={index === firstAddedIndex ? 'card' : undefined}
+                  onFocused={() => {
+                    setFirstAddedIndex(null);
+                  }}
                 />
-              </li>
+              </Fragment>
             ))}
+            {slotIndex === cards.length && <DropSlot height={dropSlotHeight} />}
           </ul>
         )}
         {more.isError && (
@@ -125,6 +157,21 @@ export function BoardColumn({ projectKey, column, emptyState }: BoardColumnProps
         )}
       </div>
     </section>
+  );
+}
+
+/**
+ * The dashed slot where a dragged card would land (wireframe 03 C). Screen readers hear the drag
+ * announcements instead.
+ */
+function DropSlot({ height }: { height: number }): ReactElement {
+  return (
+    <li
+      aria-hidden="true"
+      // shrink-0: a long column must not squeeze the empty slot to nothing.
+      className="shrink-0 rounded-lg border-2 border-dashed border-primary bg-background/60"
+      style={{ height }}
+    />
   );
 }
 

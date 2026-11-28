@@ -1,11 +1,10 @@
-import { Status } from '@mini-jira/shared';
 import { PlusIcon } from 'lucide-react';
 import type { ReactElement } from 'react';
 
 import { DocumentTitle } from '@/components/document-title';
 import { ErrorState } from '@/components/error-state';
 import { Button } from '@/components/ui/button';
-import { BoardColumn } from '@/features/board/components/board-column';
+import { BoardColumns } from '@/features/board/components/board-columns';
 import { BoardSkeleton } from '@/features/board/components/board-skeleton';
 import { useBoard } from '@/features/board/hooks/use-board';
 import { useCurrentProject } from '@/features/projects/hooks/use-project';
@@ -31,17 +30,13 @@ export function BoardPage(): ReactElement {
       const isEmpty = board.data.columns.every((column) => column.total === 0);
 
       return (
-        <div className={BOARD_CLASSES}>
-          {board.data.columns.map((column) => (
-            <BoardColumn
-              key={column.status}
-              projectKey={project.key}
-              column={column}
-              // A new project: the first column says so and offers the next step (wireframe 03 G).
-              emptyState={isEmpty && column.status === Status.TODO ? <EmptyBoard /> : undefined}
-            />
-          ))}
-        </div>
+        <BoardColumns
+          projectKey={project.key}
+          columns={board.data.columns}
+          // A new project: To Do says so and offers the next step (wireframe 03 G).
+          emptyState={isEmpty ? <EmptyBoard /> : undefined}
+          className={BOARD_CLASSES}
+        />
       );
     }
 
