@@ -67,3 +67,31 @@ export async function createTicketsThroughApi(
     await api.dispose();
   }
 }
+
+/** The body of `PATCH .../tickets/:ticketKey/position` (BRD-2): the column and the neighbours. */
+export interface TicketMove {
+  status: 'TODO' | 'IN_PROGRESS' | 'IN_REVIEW' | 'DONE';
+  beforeKey?: string;
+  afterKey?: string;
+}
+
+/** Moves a ticket through the API (BRD-2), as another user or tab would. */
+export async function moveTicketThroughApi(
+  session: StorageState,
+  projectKey: string,
+  ticketKey: string,
+  move: TicketMove,
+): Promise<void> {
+  const api = await newApiContext(session);
+  try {
+    const path = `/api/projects/${projectKey}/tickets/${ticketKey}/position`;
+    const response = await api.patch(path, { data: move });
+    if (response.status() !== 200) {
+      throw new Error(
+        `PATCH ${path} failed: ${String(response.status())} ${await response.text()}`,
+      );
+    }
+  } finally {
+    await api.dispose();
+  }
+}

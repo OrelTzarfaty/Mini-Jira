@@ -359,7 +359,7 @@ AC (extra): no conflict check on moves ("last move wins").
 - [x] FE · Rollback + error message when the server rejects
 - [x] FE · Keyboard alternative for moving a card: card ⋯ menu "Move to" + dnd-kit keyboard drag (wireframe 03 D)
 - [x] FE · Status dropdown on the ticket page (view mode) using the same `position` endpoint; revert + error if rejected (wireframe 04 A)
-- [ ] QA · E2E: drag, reload, the status persisted
+- [x] QA · E2E: drag, reload, the status persisted
 - [ ] QA · E2E: server rejection (e.g. ticket deleted in another session) → the card returns with an error
 
 ### BRD-3 · Reorder cards within a column
