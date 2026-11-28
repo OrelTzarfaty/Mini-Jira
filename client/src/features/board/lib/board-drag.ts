@@ -161,7 +161,10 @@ export const boardKeyboardCoordinates: KeyboardCoordinateGetter = (event, { cont
   }
 
   const containers = droppableContainers.getEnabled();
-  const rectFor = (id: UniqueIdentifier): ClientRect | undefined => droppableRects.get(id);
+  // dnd-kit measures the drop areas one render after the pick-up; a key pressed before that
+  // measures the area itself, so the first arrow press is never lost.
+  const rectFor = (id: UniqueIdentifier): ClientRect | undefined =>
+    droppableRects.get(id) ?? droppableContainers.get(id)?.node.current?.getBoundingClientRect();
   const overData = over ? dropData(over) : null;
   const currentStatus = overData?.status ?? draggedCard(active)?.status;
   const middleY = centerY(collisionRect);

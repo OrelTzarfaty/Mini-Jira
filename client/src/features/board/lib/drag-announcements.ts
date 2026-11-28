@@ -1,6 +1,6 @@
 import type { Active, Announcements, Over, ScreenReaderInstructions } from '@dnd-kit/core';
 
-import { draggedCard, dropTargetFor } from '@/features/board/lib/board-drag';
+import { draggedCard, dropTargetFor, isSameDropTarget } from '@/features/board/lib/board-drag';
 import type { DropTarget } from '@/features/board/lib/board-drag';
 import { STATUS_LABELS } from '@/features/tickets/lib/ticket-labels';
 
@@ -20,23 +20,33 @@ function placeIn({ status, beforeKey, afterKey }: DropTarget): string {
   return afterKey ? `${column}, above ${afterKey}` : column;
 }
 
-function whereItIs(active: Active, over: Over | null): string | undefined {
+/**
+ * Where the card is now, said only when that changed. dnd-kit also reports a move right after
+ * the pick-up, and again on every pointer move; saying "where it started" then would cut off
+ * "Picked up ..." and repeat itself.
+ */
+function whereItIs(
+  active: Active,
+  over: Over | null,
+  previousTarget: DropTarget | null,
+): string | undefined {
   const card = draggedCard(active);
   const target = dropTargetFor(active, over);
 
-  if (!card) {
+  if (!card || isSameDropTarget(target, previousTarget)) {
     return undefined;
   }
 
   return target
     ? `${card.key} is over ${placeIn(target)}.`
-    : `${card.key} is over ${STATUS_LABELS[card.status]}, where it started.`;
+    : `${card.key} is back in ${STATUS_LABELS[card.status]}, where it started.`;
 }
 
 /**
  * What screen readers hear during a drag (BRD-2, WCAG 4.1.3), in the board's words. dnd-kit
  * says them in its own live region. `currentTarget` is where the card would land right now, the
- * place the board shows, so the drop message matches what happens.
+ * place the board shows (before this event changes it), so the drop message matches what
+ * happens and an unchanged place isn't said again.
  */
 export function dragAnnouncements(currentTarget: () => DropTarget | null): Announcements {
   return {
@@ -46,8 +56,8 @@ export function dragAnnouncements(currentTarget: () => DropTarget | null): Annou
       return card ? `Picked up ${card.key} in ${STATUS_LABELS[card.status]}.` : undefined;
     },
     // Both: a column that scrolls under the card reports the card under it after the move.
-    onDragMove: ({ active, over }) => whereItIs(active, over),
-    onDragOver: ({ active, over }) => whereItIs(active, over),
+    onDragMove: ({ active, over }) => whereItIs(active, over, currentTarget()),
+    onDragOver: ({ active, over }) => whereItIs(active, over, currentTarget()),
     onDragEnd: ({ active }) => {
       const card = draggedCard(active);
       const target = currentTarget();

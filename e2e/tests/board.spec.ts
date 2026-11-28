@@ -8,8 +8,9 @@ import { createTicketsThroughApi } from '../support/tickets-api.js';
 
 // BRD-1: the board has one column per status, each headed by its total, with the cards in rank
 // order. Each test registers its own owner and project (parallel logins of one seed account can
-// hit the login rate limit) and creates the tickets through the API. Only To Do can hold tickets
-// until moves arrive (BRD-2), and a new ticket goes to its bottom, so rank order is creation order.
+// hit the login rate limit) and creates the tickets through the API. These tests only create
+// tickets, and a new ticket goes to the bottom of To Do, so rank order is creation order. Moving
+// cards between columns (BRD-2) is tested in board-move.spec.ts.
 
 /** The board shows this many cards per column before "Load more" (BOARD_COLUMN_LIMIT in shared). */
 const COLUMN_LIMIT = 50;

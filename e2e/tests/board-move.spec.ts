@@ -117,21 +117,34 @@ test.describe('Move a card to another column (BRD-2)', () => {
     await createTicketsThroughApi(ownerSession, project.key, ['Card 01']);
     const movedKey = `${project.key}-1`;
     await page.goto(`/projects/${project.key}/board`);
-    const movedCard = card(page, movedKey);
+    // dnd-kit's live region: what a screen reader hears. Each key waits for the answer to the
+    // one before, as a user does; a key sent while the pick-up is still being set up is lost
+    // (the keyboard listener starts one task later).
+    const announcement = page.getByRole('status').filter({ hasText: movedKey });
 
-    await movedCard.focus();
+    await card(page, movedKey).focus();
     await page.keyboard.press('Space');
+    await expect(announcement).toHaveText(`Picked up ${movedKey} in To Do.`);
     await page.keyboard.press('ArrowRight');
+    await expect(announcement).toHaveText(`${movedKey} is over In Progress.`);
     await page.keyboard.press('Space');
+    await expect(announcement).toHaveText(`${movedKey} moved to In Progress.`);
 
-    await expect(column(page, 'In Progress')).toContainText(movedKey);
+    await expect(page.getByRole('region', { name: 'In Progress 1 ticket' })).toContainText(
+      movedKey,
+    );
     // The focus followed the card to its new column.
     await expect(column(page, 'In Progress').getByRole('link', { name: /Card 01/ })).toBeFocused();
 
     // Escape puts it back where it was: nothing moves.
     await page.keyboard.press('Space');
+    await expect(announcement).toHaveText(`Picked up ${movedKey} in In Progress.`);
     await page.keyboard.press('ArrowRight');
+    await expect(announcement).toHaveText(`${movedKey} is over In Review.`);
     await page.keyboard.press('Escape');
+    await expect(announcement).toHaveText(
+      `Moving ${movedKey} was cancelled. It stays in In Progress.`,
+    );
     await expect(page.getByRole('region', { name: 'In Progress 1 ticket' })).toContainText(
       movedKey,
     );
