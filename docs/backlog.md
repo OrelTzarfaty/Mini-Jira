@@ -360,7 +360,7 @@ AC (extra): no conflict check on moves ("last move wins").
 - [x] FE · Keyboard alternative for moving a card: card ⋯ menu "Move to" + dnd-kit keyboard drag (wireframe 03 D)
 - [x] FE · Status dropdown on the ticket page (view mode) using the same `position` endpoint; revert + error if rejected (wireframe 04 A)
 - [x] QA · E2E: drag, reload, the status persisted
-- [ ] QA · E2E: server rejection (e.g. ticket deleted in another session) → the card returns with an error
+- [x] QA · E2E: server rejection (e.g. ticket deleted in another session) → the card returns with an error
 
 ### BRD-3 · Reorder cards within a column
 Sprint 5 · Size M · Status: To do · Depends on BRD-2

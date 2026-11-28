@@ -6,7 +6,11 @@ import { expect, test } from '../support/fixtures.js';
 import { collectPageErrors } from '../support/page-errors.js';
 import { createProjectThroughApi } from '../support/projects-api.js';
 import type { CreatedProject } from '../support/projects-api.js';
-import { createTicketsThroughApi, moveTicketThroughApi } from '../support/tickets-api.js';
+import {
+  createTicketsThroughApi,
+  deleteTicketThroughApi,
+  moveTicketThroughApi,
+} from '../support/tickets-api.js';
 
 // BRD-2: moving a card to another column by mouse drag, keyboard drag, and the card's ⋯ menu
 // ("Move to", WCAG 2.5.7). The card moves at once and the server is told in the background; a
@@ -161,6 +165,53 @@ test.describe('Move a card to another column (BRD-2)', () => {
     await page.reload();
     await expect(doneCards).toContainText([second, first]);
     expect(consoleErrors).toEqual([]);
+  });
+
+  test('BRD-2: when the board is out of date, the server refuses the move and the card goes back with a message', async ({
+    page,
+  }) => {
+    await createTicketsThroughApi(ownerSession, project.key, ['Card 01', 'Card 02']);
+    const [first, second] = [`${project.key}-1`, `${project.key}-2`];
+    await moveTicketThroughApi(ownerSession, project.key, second, { status: 'IN_PROGRESS' });
+    await page.goto(`/projects/${project.key}/board`);
+    await expect(column(page, 'In Progress')).toContainText(second);
+
+    // Someone else moves KEY-2 away, so the board's "below KEY-2" no longer exists.
+    await moveTicketThroughApi(ownerSession, project.key, second, { status: 'DONE' });
+    const neighbour = await card(page, second).boundingBox();
+    if (!neighbour) {
+      throw new Error('KEY-2 is not on screen');
+    }
+    await dragCardTo(page, card(page, first), {
+      x: neighbour.x + neighbour.width / 2,
+      y: neighbour.y + neighbour.height - 8,
+    });
+
+    await expect(page.getByRole('alert')).toHaveText(
+      `Couldn't move ${first} — the board changed meanwhile. Try again.`,
+    );
+    await expect(column(page, 'To Do')).toContainText(first);
+    await expect(column(page, 'In Progress')).not.toContainText(first);
+  });
+
+  test("BRD-2: a card deleted in another session can't be moved: the message says so and the card leaves the board", async ({
+    page,
+  }) => {
+    await createTicketsThroughApi(ownerSession, project.key, ['Card 01', 'Card 02']);
+    const deletedKey = `${project.key}-1`;
+    await page.goto(`/projects/${project.key}/board`);
+    await expect(card(page, deletedKey)).toBeVisible();
+
+    await deleteTicketThroughApi(ownerSession, project.key, deletedKey);
+    await dragCardTo(page, card(page, deletedKey), await centerOf(column(page, 'In Review')));
+
+    await expect(page.getByRole('alert')).toHaveText(
+      `Couldn't move ${deletedKey} — it was deleted by someone else.`,
+    );
+    // The card went back, then the refreshed board no longer has it.
+    await expect(page.getByRole('region', { name: 'In Review 0 tickets' })).toBeVisible();
+    await expect(card(page, deletedKey)).toHaveCount(0);
+    await expect(page.getByRole('region', { name: 'To Do 1 ticket' })).toBeVisible();
   });
 
   test("BRD-2: the ticket page's status dropdown moves the ticket without Edit, and the board shows it", async ({

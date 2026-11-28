@@ -95,3 +95,23 @@ export async function moveTicketThroughApi(
     await api.dispose();
   }
 }
+
+/** Deletes a ticket through the API (TKT-4), as another user or tab would. */
+export async function deleteTicketThroughApi(
+  session: StorageState,
+  projectKey: string,
+  ticketKey: string,
+): Promise<void> {
+  const api = await newApiContext(session);
+  try {
+    const path = `/api/projects/${projectKey}/tickets/${ticketKey}`;
+    const response = await api.delete(path);
+    if (response.status() !== 204) {
+      throw new Error(
+        `DELETE ${path} failed: ${String(response.status())} ${await response.text()}`,
+      );
+    }
+  } finally {
+    await api.dispose();
+  }
+}
