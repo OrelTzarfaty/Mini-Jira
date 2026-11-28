@@ -1,4 +1,9 @@
-import type { CreateTicketInput, Ticket, UpdateTicketInput } from '@mini-jira/shared';
+import type {
+  CreateTicketInput,
+  MoveTicketInput,
+  Ticket,
+  UpdateTicketInput,
+} from '@mini-jira/shared';
 import type { RequestHandler } from 'express';
 
 import { requireProjectAccess } from '../../middleware/project-access.js';
@@ -13,12 +18,15 @@ type GetTicketHandler = RequestHandler<TicketParams, Ticket>;
 // The body type is safe because validateBody(updateTicketSchema) runs before this handler.
 type UpdateTicketHandler = RequestHandler<TicketParams, Ticket, UpdateTicketInput>;
 type DeleteTicketHandler = RequestHandler<TicketParams, void>;
+// The body type is safe because validateBody(moveTicketSchema) runs before this handler.
+type MoveTicketHandler = RequestHandler<TicketParams, Ticket, MoveTicketInput>;
 
 export interface TicketsController {
   create: CreateTicketHandler;
   get: GetTicketHandler;
   update: UpdateTicketHandler;
   delete: DeleteTicketHandler;
+  move: MoveTicketHandler;
 }
 
 export function createTicketsController(ticketsService: TicketsService): TicketsController {
@@ -58,6 +66,18 @@ export function createTicketsController(ticketsService: TicketsService): Tickets
       await ticketsService.deleteTicket(project, ticketKey, { userId, role });
       req.log.info({ userId, projectId: project.id, ticketKey }, 'Ticket deleted');
       res.status(204).end();
+    },
+
+    // BRD-2, BRD-3: any member may move a card; the server computes its rank ("last move wins").
+    async move(req, res) {
+      const userId = requireUserId(req);
+      const { project } = requireProjectAccess(req);
+      const ticket = await ticketsService.moveTicket(project, req.params.ticketKey, req.body);
+      req.log.info(
+        { userId, projectId: project.id, ticketId: ticket.id, status: ticket.status },
+        'Ticket moved',
+      );
+      res.json(ticket);
     },
   };
 }

@@ -1,4 +1,4 @@
-import { createTicketSchema, updateTicketSchema } from '@mini-jira/shared';
+import { createTicketSchema, moveTicketSchema, updateTicketSchema } from '@mini-jira/shared';
 import { Router } from 'express';
 
 import type { PrismaClient } from '../../generated/prisma/client.js';
@@ -59,6 +59,16 @@ export function createTicketsRouter({ prisma, authCookie }: TicketsRouterOptions
     requireAuth,
     loadProjectAccess,
     controller.delete,
+  );
+
+  // BRD-2, BRD-3: any member may move a card on the board (or change the status from the ticket
+  // page). Access checks first, then the body; no updatedAt check ("last move wins").
+  router.patch(
+    '/projects/:projectKey/tickets/:ticketKey/position',
+    requireAuth,
+    loadProjectAccess,
+    validateBody(moveTicketSchema),
+    controller.move,
   );
 
   return router;

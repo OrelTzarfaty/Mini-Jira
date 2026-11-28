@@ -16,6 +16,9 @@ import {
   MAX_PAGE,
   memberPageSchema,
   memberSchema,
+  MOVE_NEIGHBOR_IS_MOVED_TICKET_MESSAGE,
+  MOVE_NEIGHBOR_NOT_IN_COLUMN_MESSAGE,
+  moveTicketSchema,
   PAGE_SIZE,
   PROJECT_SEARCH_MAX_LENGTH,
   projectDetailSchema,
@@ -795,6 +798,67 @@ export function createOpenApiSpec(): Record<string, unknown> {
           },
         },
       },
+      '/projects/{projectKey}/tickets/{ticketKey}/position': {
+        patch: {
+          tags: ['Board'],
+          operationId: 'moveTicket',
+          summary: 'Move a card to a column and a place in it',
+          description:
+            'BRD-2, BRD-3. Any member of the project (OWNER or MEMBER) may move a ticket. Send the target status and the cards the moved card ends up between, as the client sees them: beforeKey is the card directly ABOVE the moved card, afterKey the card directly BELOW it (missing or null: no card on that side). Neither: the bottom of the column (the status dropdown on the ticket page). Only beforeKey: right below it; only afterKey: right above it. The server computes the order value and changes only the moved ticket (its status, its place, and a new updatedAt, so an edit form opened earlier gets 409 on save). There is no updatedAt check: the last move wins. Moves at the same moment into the same place all succeed and keep a clear order. A neighbour must be a ticket of this project in the target column, and not the moved ticket; otherwise 400 VALIDATION_ERROR with details[] on beforeKey or afterKey. Unknown fields (also updatedAt and rank) are rejected. The ticket key in the URL follows the same rules and 404 answers as GET. Browsers must send the request from the web app (same origin), or it gets 403.',
+          security: [{ authCookie: [] }],
+          parameters: [PROJECT_KEY_PARAMETER, TICKET_KEY_PARAMETER],
+          requestBody: jsonRequestBody('MoveTicketRequest'),
+          responses: {
+            '200': jsonResponse(
+              'The moved ticket, in the same shape as GET, with its new status and updatedAt',
+              'Ticket',
+            ),
+            '400': jsonErrorResponse(
+              'Invalid input (VALIDATION_ERROR): a bad or unknown field, the same card as both neighbours, or a neighbour that is not in the target column of this project or is the moved ticket (details[] per field)',
+              {
+                neighborNotInColumn: {
+                  summary: 'A neighbour in another column or project',
+                  value: {
+                    error: {
+                      code: ErrorCode.VALIDATION_ERROR,
+                      message: MOVE_NEIGHBOR_NOT_IN_COLUMN_MESSAGE,
+                      details: [
+                        { field: 'beforeKey', message: MOVE_NEIGHBOR_NOT_IN_COLUMN_MESSAGE },
+                      ],
+                    },
+                  },
+                },
+                neighborIsMovedTicket: {
+                  summary: 'The moved ticket as its own neighbour',
+                  value: {
+                    error: {
+                      code: ErrorCode.VALIDATION_ERROR,
+                      message: MOVE_NEIGHBOR_IS_MOVED_TICKET_MESSAGE,
+                      details: [
+                        { field: 'afterKey', message: MOVE_NEIGHBOR_IS_MOVED_TICKET_MESSAGE },
+                      ],
+                    },
+                  },
+                },
+              },
+            ),
+            '401': jsonResponse(
+              'Not logged in (UNAUTHENTICATED): the cookie is missing, invalid or expired, or its user no longer exists',
+              'ErrorResponse',
+            ),
+            '403': jsonResponse('A cross-site request (FORBIDDEN)', 'ErrorResponse'),
+            '404': jsonResponse(
+              'No such project or the caller is not a member of it (NOT_FOUND, "Project not found"), or no such ticket in the project, also when it was deleted while moving (NOT_FOUND, "Ticket not found")',
+              'ErrorResponse',
+            ),
+            '413': jsonResponse(
+              'The request body is over 100 kB (PAYLOAD_TOO_LARGE)',
+              'ErrorResponse',
+            ),
+            '500': jsonResponse('Unexpected server error', 'ErrorResponse'),
+          },
+        },
+      },
     },
     components: {
       securitySchemes: {
@@ -816,6 +880,7 @@ export function createOpenApiSpec(): Record<string, unknown> {
         LoginRequest: toComponentSchema(loginSchema, 'input'),
         Member: toComponentSchema(memberSchema),
         MemberPage: toComponentSchema(memberPageSchema),
+        MoveTicketRequest: toComponentSchema(moveTicketSchema, 'input'),
         Project: toComponentSchema(projectSchema),
         ProjectDetail: toComponentSchema(projectDetailSchema),
         ProjectListPage: toComponentSchema(projectListPageSchema),

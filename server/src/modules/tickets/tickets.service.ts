@@ -2,6 +2,8 @@ import {
   ASSIGNEE_NOT_MEMBER_MESSAGE,
   EDIT_CONFLICT_MESSAGE,
   ErrorCode,
+  MOVE_NEIGHBOR_IS_MOVED_TICKET_MESSAGE,
+  MOVE_NEIGHBOR_NOT_IN_COLUMN_MESSAGE,
   PROJECT_NOT_FOUND_MESSAGE,
   Role,
   Status,
@@ -9,7 +11,12 @@ import {
   TICKET_NOT_FOUND_MESSAGE,
   ticketSchema,
 } from '@mini-jira/shared';
-import type { CreateTicketInput, Ticket, UpdateTicketInput } from '@mini-jira/shared';
+import type {
+  CreateTicketInput,
+  MoveTicketInput,
+  Ticket,
+  UpdateTicketInput,
+} from '@mini-jira/shared';
 
 import type { Prisma, PrismaClient } from '../../generated/prisma/client.js';
 import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from '../../lib/errors.js';
@@ -59,6 +66,15 @@ export interface TicketsService {
    * when the ticket is already gone.
    */
   deleteTicket(project: TicketProject, ticketKey: string, caller: TicketCaller): Promise<void>;
+
+  /**
+   * BRD-2, BRD-3: moves the ticket into the `status` column, right below `beforeKey` and/or
+   * right above `afterKey` (neither: the bottom of the column). Updates only the moved ticket's
+   * status and rank (and its updatedAt); no conflict check ("last move wins"). Throws 404 like
+   * getTicket (also when the ticket is deleted while moving), and 400 on `beforeKey`/`afterKey`
+   * when a neighbour isn't a ticket of this project in the target column, or is the moved ticket.
+   */
+  moveTicket(project: TicketProject, ticketKey: string, input: MoveTicketInput): Promise<Ticket>;
 }
 
 /** TKT-4: who is asking, for the reporter-or-owner rule. */
@@ -156,6 +172,142 @@ async function assertAssigneeIsMember(
   }
 }
 
+/**
+ * BRD-2 (architecture §10.2): every write that picks a rank (create, a status change in the edit
+ * form, a board move) calls this first in its transaction, so they run one at a time per
+ * project. Without it, two of them could read the same "last card" or the same gap and give two
+ * cards the same rank. The create's ticketCounter increment (§10.1) takes the same lock: an
+ * UPDATE of a non-key column locks the row FOR NO KEY UPDATE, which conflicts with itself. That
+ * mode, unlike FOR UPDATE, doesn't block the foreign-key checks of inserts into the project
+ * (adding a member or a ticket only takes FOR KEY SHARE). The waiting transaction then reads the
+ * ranks again (READ COMMITTED: each statement sees what committed before it started), so it
+ * sees the card the first one placed. Throws 404 when the project was deleted in the meantime.
+ */
+async function lockProjectRanks(tx: Prisma.TransactionClient, projectId: string): Promise<void> {
+  const project = await tx.$queryRaw<unknown[]>`
+    SELECT 1 FROM "Project" WHERE "id" = ${projectId}::uuid FOR NO KEY UPDATE`;
+  if (project.length === 0) {
+    throw new NotFoundError(PROJECT_NOT_FOUND_MESSAGE);
+  }
+}
+
+/** BRD-2: a neighbour card of a move: what the rank needs, and its updatedAt for a repair. */
+interface Neighbor {
+  id: string;
+  rank: string;
+  updatedAt: Date;
+}
+
+type NeighborField = 'beforeKey' | 'afterKey';
+
+/**
+ * BRD-2: the neighbour card with this key. It must be a ticket of this project in the target
+ * column, and not the moved ticket; otherwise a 400 on its field. A key with another project's
+ * prefix, an unknown number and a card in another column get the same message.
+ */
+async function findNeighbor(
+  tx: Prisma.TransactionClient,
+  project: TicketProject,
+  movedId: string,
+  status: Status,
+  field: NeighborField,
+  ticketKey: string,
+): Promise<Neighbor> {
+  const invalid = (message: string): ValidationError =>
+    new ValidationError(message, [{ field, message }]);
+  const parts = parseTicketKey(ticketKey);
+  if (parts?.projectKey !== project.key) {
+    throw invalid(MOVE_NEIGHBOR_NOT_IN_COLUMN_MESSAGE);
+  }
+
+  const neighbor = await tx.ticket.findUnique({
+    where: { projectId_number: { projectId: project.id, number: parts.number } },
+    select: { id: true, status: true, rank: true, updatedAt: true },
+  });
+  if (neighbor?.id === movedId) {
+    throw invalid(MOVE_NEIGHBOR_IS_MOVED_TICKET_MESSAGE);
+  }
+  if (neighbor?.status !== status) {
+    throw invalid(MOVE_NEIGHBOR_NOT_IN_COLUMN_MESSAGE);
+  }
+
+  return neighbor;
+}
+
+/**
+ * BRD-2, BRD-3 (architecture §10.2): the rank of a card moved into a column, between the
+ * neighbours the client saw. The column is read without the moved card, and the bound on the
+ * other side is the nearest card in the database, not the client's other neighbour: after an
+ * earlier move into the same gap (or any change this client hasn't seen yet), that card is
+ * closer, and the new rank must go between the real neighbours to stay unique.
+ *
+ * - `before` given: right below it (between its rank and the next higher rank in the column).
+ *   This also covers both neighbours in order. If the client's `after` is above `before` (a
+ *   stale view: someone reordered them), the card still goes right below `before`.
+ * - Only `after`: right above it (between the next lower rank and its rank).
+ * - Neither: the bottom of the column.
+ *
+ * A tie (`before` and `after` share one rank) can be left from before lockProjectRanks existed
+ * (a create racing an edit-form status change, TKT-3). No rank fits strictly between equal ranks
+ * (generateKeyBetween throws), so we repair it here: `after` gets a rank between the tie and the
+ * next higher rank, and the moved card goes between the tie and that new rank. One extra row,
+ * only in this rare case. Its updatedAt is kept, because none of its fields changed, so an open
+ * edit form for it doesn't get a 409. (Tied cards sort by id; a third card in the same tie, which
+ * no known race creates, could end up above the moved card.)
+ */
+async function rankForMove(
+  tx: Prisma.TransactionClient,
+  column: { projectId: string; status: Status; movedId: string },
+  before: Neighbor | null,
+  after: Neighbor | null,
+): Promise<string> {
+  const others = {
+    projectId: column.projectId,
+    status: column.status,
+    id: { not: column.movedId },
+  };
+
+  if (before) {
+    const next = await tx.ticket.findFirst({
+      where: { ...others, rank: { gt: before.rank } },
+      orderBy: { rank: 'asc' },
+      select: { rank: true },
+    });
+    const upper = next?.rank ?? null;
+    if (after?.rank !== before.rank) {
+      return rankBetween(before.rank, upper);
+    }
+
+    const repaired = rankBetween(before.rank, upper);
+    // updateMany: the neighbour may have been deleted meanwhile (a delete doesn't take the
+    // project lock); then there is nothing to repair, and the moved card's rank is still fine.
+    await tx.ticket.updateMany({
+      where: { id: after.id, projectId: column.projectId },
+      data: { rank: repaired, updatedAt: after.updatedAt },
+    });
+
+    return rankBetween(before.rank, repaired);
+  }
+
+  if (after) {
+    const previous = await tx.ticket.findFirst({
+      where: { ...others, rank: { lt: after.rank } },
+      orderBy: { rank: 'desc' },
+      select: { rank: true },
+    });
+
+    return rankBetween(previous?.rank ?? null, after.rank);
+  }
+
+  const last = await tx.ticket.findFirst({
+    where: others,
+    orderBy: { rank: 'desc' },
+    select: { rank: true },
+  });
+
+  return rankBetween(last?.rank ?? null, null);
+}
+
 export function createTicketsService(prisma: PrismaClient): TicketsService {
   return {
     // TKT-1 (architecture §10.1, §10.2): one transaction, three steps, in this order.
@@ -240,7 +392,8 @@ export function createTicketsService(prisma: PrismaClient): TicketsService {
     // 1. Find the ticket by key, scoped by the project like getTicket.
     // 2. TKT-5: a new assignee must be a member of the project (null unassigns, no check).
     // 3. A new status puts the ticket at the bottom of the new column, like a /position move
-    //    without neighbours (§10.2), so the (projectId, status, rank) order stays valid.
+    //    without neighbours (§10.2), so the (projectId, status, rank) order stays valid. The
+    //    project lock (BRD-2) comes after the assignee check, in the same order as in create.
     // 4. The conditional update: `WHERE id AND updatedAt = <the client's updatedAt>`. In READ
     //    COMMITTED a concurrent save that commits first changes updatedAt (@updatedAt sets it on
     //    every update), so PostgreSQL re-checks the row and this update matches 0 rows: no lost
@@ -264,6 +417,9 @@ export function createTicketsService(prisma: PrismaClient): TicketsService {
 
         let rank: string | undefined;
         if (status !== undefined && status !== current.status) {
+          // BRD-2: one rank writer at a time per project, so a create or a board move at the
+          // same moment can't pick the same bottom rank (see lockProjectRanks).
+          await lockProjectRanks(tx, project.id);
           const lastInStatus = await tx.ticket.findFirst({
             where: { projectId: project.id, status },
             orderBy: { rank: 'desc' },
@@ -323,6 +479,59 @@ export function createTicketsService(prisma: PrismaClient): TicketsService {
 
       const stillThere = await prisma.ticket.count({ where: ticketWhere });
       throw stillThere > 0 ? new ForbiddenError(TICKET_DELETE_FORBIDDEN_MESSAGE) : ticketNotFound();
+    },
+
+    // BRD-2, BRD-3 (architecture §10.2, §11): one transaction.
+    // 1. The project lock: moves, creates and edit-form status changes in this project run one
+    //    at a time, so two of them never compute the same rank (see lockProjectRanks).
+    // 2. The ticket by key, scoped by the project like getTicket (404 otherwise).
+    // 3. The neighbours (400 on their field when they aren't in the target column).
+    // 4. The rank between the real neighbours (rankForMove), then one UPDATE of the moved row:
+    //    status and rank (Prisma's @updatedAt sets a new updatedAt, so an open edit form gets a
+    //    409 on save). No updatedAt condition: board moves are "last move wins" (§11).
+    async moveTicket(project, ticketKey, { status, beforeKey, afterKey }) {
+      const number = ticketNumberIn(project, ticketKey);
+
+      const ticket = await prisma.$transaction(async (tx) => {
+        await lockProjectRanks(tx, project.id);
+        const moved = await tx.ticket.findUnique({
+          where: { projectId_number: { projectId: project.id, number } },
+          select: { id: true },
+        });
+        if (!moved) {
+          throw ticketNotFound();
+        }
+
+        const neighbor = (field: NeighborField, key: string | null): Promise<Neighbor | null> =>
+          key === null
+            ? Promise.resolve(null)
+            : findNeighbor(tx, project, moved.id, status, field, key);
+        const before = await neighbor('beforeKey', beforeKey);
+        const after = await neighbor('afterKey', afterKey);
+        const rank = await rankForMove(
+          tx,
+          { projectId: project.id, status, movedId: moved.id },
+          before,
+          after,
+        );
+
+        // A delete doesn't wait for the project lock: 0 rows means the ticket was deleted after
+        // step 2, and the throw also rolls back a tie repair.
+        const { count } = await tx.ticket.updateMany({
+          where: { id: moved.id, projectId: project.id },
+          data: { status, rank },
+        });
+        if (count === 0) {
+          throw ticketNotFound();
+        }
+
+        // ACT-1: when the status changed, the STATUS activity entry is written here, in this
+        // transaction (architecture §10.2), so the history and the move change together.
+
+        return tx.ticket.findUniqueOrThrow({ where: { id: moved.id }, select: TICKET_FIELDS });
+      });
+
+      return toTicketResponse(project.key, ticket);
     },
   };
 }
