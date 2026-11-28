@@ -1,3 +1,5 @@
+import type { Status } from '@mini-jira/shared';
+
 /**
  * Query keys that more than one module uses, so they can't drift apart (architecture §5.1).
  * The current user (AUTH-4): read by useMe, written by login, register, and the API's 401 handling.
@@ -26,6 +28,19 @@ export function boardQueryKey(
   projectKey: string,
 ): readonly [...ReturnType<typeof projectQueryKey>, 'board'] {
   return [...projectQueryKey(projectKey), 'board'];
+}
+
+/**
+ * The cards "Load more" added to one board column (BRD-1), from the board's `nextCursor` for that
+ * column. Under the board's key, so refreshing the board refreshes them too; a move (BRD-2)
+ * updates them in place.
+ */
+export function moreColumnCardsQueryKey(
+  projectKey: string,
+  status: Status,
+  firstCursor: string | null,
+): readonly [...ReturnType<typeof boardQueryKey>, 'column', Status, string | null] {
+  return [...boardQueryKey(projectKey), 'column', status, firstCursor];
 }
 
 /**
