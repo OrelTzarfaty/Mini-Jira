@@ -1,6 +1,7 @@
 import { ErrorCode, Status, TICKET_NOT_FOUND_MESSAGE } from '@mini-jira/shared';
 import { screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { http, HttpResponse } from 'msw';
 import { describe, expect, it } from 'vitest';
 
 import {
@@ -11,6 +12,7 @@ import {
   mockMoveTicket,
   renderBoard,
 } from '@/test/board';
+import { server } from '@/test/server';
 
 /** A board with WEB-1 and WEB-2 in To Do, WEB-3 in In Review, and an empty Done. */
 function mockTwoColumnBoard(): void {
@@ -247,5 +249,69 @@ describe('Move up and Move down (BRD-3)', () => {
     expect(move.bodies).toEqual([{ status: Status.TODO, beforeKey: 'WEB-3', afterKey: null }]);
     expect(cardKeys(column(/^To Do/))).toEqual(['WEB-1', 'WEB-3', 'WEB-2']);
     move.answer();
+  });
+});
+
+/**
+ * Moves that the server answers one by one: each request waits until the test calls
+ * `fail(n)` for the n-th request (a 404), so a test can refuse one move while another waits.
+ */
+function mockMovesAnsweredOneByOne(): { fail: (request: number) => void } {
+  const gates: PromiseWithResolvers<undefined>[] = [];
+  server.use(
+    http.patch('/api/projects/:projectKey/tickets/:ticketKey/position', async () => {
+      const gate = Promise.withResolvers<undefined>();
+      gates.push(gate);
+      await gate.promise;
+
+      return HttpResponse.json(
+        { error: { code: ErrorCode.NOT_FOUND, message: TICKET_NOT_FOUND_MESSAGE } },
+        { status: 404 },
+      );
+    }),
+  );
+
+  return {
+    fail: (request) => {
+      gates[request]?.resolve(undefined);
+    },
+  };
+}
+
+describe('A refused move while another one waits (BRD-2 QA finding)', () => {
+  it('BRD-2: puts back only the refused card; the other move stays on screen', async () => {
+    mockTwoColumnBoard();
+    const moves = mockMovesAnsweredOneByOne();
+    renderBoard();
+
+    await moveWithMenu('WEB-1', 'Done');
+    await moveWithMenu('WEB-2', 'In Progress');
+    expect(cardKeys(column(/^Done/))).toEqual(['WEB-1']);
+    expect(cardKeys(column(/^In Progress/))).toEqual(['WEB-2']);
+
+    moves.fail(0);
+
+    expect(await screen.findByRole('alert')).toHaveTextContent("Couldn't move WEB-1");
+    expect(cardKeys(column(/^To Do/))).toEqual(['WEB-1']);
+    expect(cardKeys(column(/^Done/))).toEqual([]);
+    // WEB-2's move still waits for the server: it stays where the user put it.
+    expect(cardKeys(column(/^In Progress/))).toEqual(['WEB-2']);
+    expect(column(/^In Progress/)).toHaveAccessibleName('In Progress 1 ticket');
+    expect(column(/^To Do/)).toHaveAccessibleName('To Do 1 ticket');
+  });
+
+  it('BRD-2: a refused move of a card that was moved again meanwhile leaves it at the later place', async () => {
+    mockTwoColumnBoard();
+    const moves = mockMovesAnsweredOneByOne();
+    renderBoard();
+
+    await moveWithMenu('WEB-1', 'Done');
+    await moveWithMenu('WEB-1', 'In Progress');
+
+    moves.fail(0);
+
+    expect(await screen.findByRole('alert')).toHaveTextContent("Couldn't move WEB-1");
+    expect(cardKeys(column(/^In Progress/))).toEqual(['WEB-1']);
+    expect(cardKeys(column(/^To Do/))).toEqual(['WEB-2']);
   });
 });

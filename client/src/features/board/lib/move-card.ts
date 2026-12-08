@@ -92,3 +92,49 @@ export function moveCard(columns: readonly LoadedColumn[], move: CardMove): Load
       : withoutCard;
   });
 }
+
+/** Where a card is on the loaded board: its column and the cards right above and below it. */
+export function placeOf(columns: readonly LoadedColumn[], ticketKey: string): CardMove | null {
+  for (const column of columns) {
+    const cards = column.pages.flat();
+    const index = cards.findIndex(({ key }) => key === ticketKey);
+
+    if (index !== -1) {
+      return {
+        ticketKey,
+        status: column.status,
+        beforeKey: cards[index - 1]?.key ?? null,
+        afterKey: cards[index + 1]?.key ?? null,
+      };
+    }
+  }
+
+  return null;
+}
+
+/**
+ * The move that puts a card back where it was (`origin`) after the server refused its move: next
+ * to the same card as before if that card is still in the column, else at the bottom. Other
+ * moves may have happened meanwhile, so it starts from the board as it is now, and undoes only
+ * this card's move, not theirs. The refetch after the last move puts every card in the server's
+ * order.
+ */
+export function moveBack(columns: readonly LoadedColumn[], origin: CardMove): CardMove {
+  const keysInColumn = new Set(
+    columns
+      .find(({ status }) => status === origin.status)
+      ?.pages.flat()
+      .map(({ key }) => key)
+      .filter((key) => key !== origin.ticketKey),
+  );
+  const isThere = (key: string | null | undefined): key is string =>
+    key !== null && key !== undefined && keysInColumn.has(key);
+
+  if (isThere(origin.beforeKey)) {
+    return { ticketKey: origin.ticketKey, status: origin.status, beforeKey: origin.beforeKey };
+  }
+
+  return isThere(origin.afterKey)
+    ? { ticketKey: origin.ticketKey, status: origin.status, afterKey: origin.afterKey }
+    : { ticketKey: origin.ticketKey, status: origin.status };
+}

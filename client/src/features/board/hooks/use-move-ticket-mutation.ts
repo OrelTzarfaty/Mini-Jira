@@ -1,7 +1,8 @@
 import { ticketSchema } from '@mini-jira/shared';
 import type { Board, BoardColumn, MoveTicketFormValues, Ticket } from '@mini-jira/shared';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import type { InfiniteData, QueryClient, QueryKey, UseMutationResult } from '@tanstack/react-query';
+import type { InfiniteData, QueryClient, UseMutationResult } from '@tanstack/react-query';
+import { z } from 'zod';
 
 import { apiRequest } from '@/api/client';
 import {
@@ -10,7 +11,7 @@ import {
   PROJECTS_QUERY_KEY,
   ticketQueryKey,
 } from '@/api/query-keys';
-import { moveCard } from '@/features/board/lib/move-card';
+import { moveBack, moveCard, placeOf } from '@/features/board/lib/move-card';
 import type { CardMove, LoadedColumn } from '@/features/board/lib/move-card';
 
 export interface MoveTicketVariables {
@@ -19,13 +20,43 @@ export interface MoveTicketVariables {
 }
 
 interface MoveContext {
-  /** Every cache the move changed, as it was before, to put back if the server says no. */
-  previous: [QueryKey, unknown][];
+  /**
+   * Where the card was before the move, to put it back if the server says no: its board place
+   * (null when the board isn't loaded or doesn't show the card), and its status on the ticket page.
+   */
+  origin: CardMove | null;
+  previousStatus: Ticket['status'] | undefined;
 }
 
 /** One key for every move in a project, so the last one to finish knows it is the last. */
-function moveMutationKey(projectKey: string): readonly unknown[] {
+export function moveMutationKey(projectKey: string): readonly unknown[] {
   return ['move-ticket', projectKey];
+}
+
+const movedTicketSchema = z.object({ ticketKey: z.string() });
+
+/**
+ * Whether the same ticket was moved again after `variables`' move, and that move is still
+ * waiting for the server. Then the card's place on screen is that later move's, so a refusal of
+ * this one must not undo it; the later move puts it back itself if it fails too.
+ */
+function hasLaterMoveOfSameTicket(
+  queryClient: QueryClient,
+  projectKey: string,
+  variables: MoveTicketVariables,
+): boolean {
+  const pending = queryClient
+    .getMutationCache()
+    .findAll({ mutationKey: moveMutationKey(projectKey), status: 'pending' });
+  // The failing move itself is still pending while its onError runs.
+  const own = pending.find((mutation) => mutation.state.variables === variables);
+
+  return pending.some(
+    (mutation) =>
+      own !== undefined &&
+      mutation.mutationId > own.mutationId &&
+      movedTicketSchema.safeParse(mutation.state.variables).data?.ticketKey === variables.ticketKey,
+  );
 }
 
 /** The board's caches: the first 50 cards per column, and the pages "Load more" added. */
@@ -53,8 +84,24 @@ function readLoadedColumns(
   });
 }
 
-/** Shows the move on the board at once (wireframe 03 C): the card and the column totals. */
-function moveOnBoard(queryClient: QueryClient, projectKey: string, move: CardMove): void {
+/** The board's loaded cards as one list per column, or null when the board isn't loaded. */
+function loadedBoard(queryClient: QueryClient, projectKey: string): LoadedColumn[] | null {
+  const board = queryClient.getQueryData<Board>(boardQueryKey(projectKey));
+
+  return board
+    ? readLoadedColumns(queryClient, projectKey, board).map(({ loaded }) => loaded)
+    : null;
+}
+
+/**
+ * Shows a move on the board at once (wireframe 03 C): the card and the column totals. `move`
+ * gets the board as it is now, so a move back can start from where other moves put the cards.
+ */
+function moveOnBoard(
+  queryClient: QueryClient,
+  projectKey: string,
+  move: (columns: LoadedColumn[]) => CardMove,
+): void {
   const boardKey = boardQueryKey(projectKey);
   const board = queryClient.getQueryData<Board>(boardKey);
 
@@ -63,10 +110,8 @@ function moveOnBoard(queryClient: QueryClient, projectKey: string, move: CardMov
   }
 
   const columns = readLoadedColumns(queryClient, projectKey, board);
-  const moved = moveCard(
-    columns.map(({ loaded }) => loaded),
-    move,
-  );
+  const loadedColumns = columns.map(({ loaded }) => loaded);
+  const moved = moveCard(loadedColumns, move(loadedColumns));
 
   if (!moved) {
     return;
@@ -102,16 +147,17 @@ function moveOnBoard(queryClient: QueryClient, projectKey: string, move: CardMov
 /**
  * Moves a ticket to another status column (BRD-2) or to another place in its column (BRD-3)
  * through `PATCH .../position` (architecture §10.2): the board drag, the card's ⋯ menu, and the
- * ticket page's status dropdown.
- * The body is the API's: the target `status` and the cards that end up right above
- * (`beforeKey`) and below (`afterKey`) it; neither puts it at the bottom.
+ * ticket page's status dropdown. The body is the API's: the target `status` and the cards that
+ * end up right above (`beforeKey`) and below (`afterKey`) it; neither puts it at the bottom.
  *
  * Optimistic (standards §8.5), because a move is small and the server almost always agrees: the
  * board and the ticket show the new status at once. If the server says no (the ticket was
- * deleted, or the board changed so a neighbour moved away), every cache goes back to how it was,
- * and the caller shows why. When the last running move finishes, the project's data is fetched
- * again, so the order, the totals, and My Projects' open counts come from the server; waiting
- * for the last one keeps an earlier answer from undoing a later move on screen.
+ * deleted, or the board changed so a neighbour moved away), the card goes back to its place and
+ * status, and the caller shows why. Only this card goes back: other moves made meanwhile stay on
+ * screen (a snapshot of the whole board would undo them too). When the last running move
+ * finishes, the project's data is fetched again, so the order, the totals, and My Projects' open
+ * counts come from the server; waiting for the last one keeps an earlier answer from undoing a
+ * later move on screen.
  */
 export function useMoveTicketMutation(
   projectKey: string,
@@ -137,22 +183,34 @@ export function useMoveTicketMutation(
         queryClient.cancelQueries({ queryKey: boardKey }),
         queryClient.cancelQueries({ queryKey: ticketKeyOfQuery, exact: true }),
       ]);
-      const previous: [QueryKey, unknown][] = [
-        ...queryClient.getQueriesData({ queryKey: boardKey }),
-        [ticketKeyOfQuery, queryClient.getQueryData(ticketKeyOfQuery)],
-      ];
+      const board = loadedBoard(queryClient, projectKey);
+      const origin = board && placeOf(board, ticketKey);
+      const previousStatus = queryClient.getQueryData<Ticket>(ticketKeyOfQuery)?.status;
 
-      moveOnBoard(queryClient, projectKey, { ticketKey, ...move });
+      moveOnBoard(queryClient, projectKey, () => ({ ticketKey, ...move }));
       queryClient.setQueryData<Ticket>(ticketKeyOfQuery, (ticket) =>
         ticket ? { ...ticket, status: move.status } : ticket,
       );
 
-      return { previous };
+      return { origin, previousStatus };
     },
-    onError: (_error, _variables, context) => {
-      context?.previous.forEach(([queryKey, data]) => {
-        queryClient.setQueryData(queryKey, data);
-      });
+    onError: (_error, variables, context) => {
+      if (!context || hasLaterMoveOfSameTicket(queryClient, projectKey, variables)) {
+        return;
+      }
+
+      const { origin, previousStatus } = context;
+
+      if (origin) {
+        moveOnBoard(queryClient, projectKey, (columns) => moveBack(columns, origin));
+      }
+
+      if (previousStatus) {
+        queryClient.setQueryData<Ticket>(
+          ticketQueryKey(projectKey, variables.ticketKey),
+          (ticket) => (ticket ? { ...ticket, status: previousStatus } : ticket),
+        );
+      }
     },
     // The answer is the saved ticket with its new updatedAt, so an edit started now sends the
     // right version (CON-1).

@@ -2,7 +2,7 @@ import { Status } from '@mini-jira/shared';
 import type { BoardCard } from '@mini-jira/shared';
 import { describe, expect, it } from 'vitest';
 
-import { moveCard } from '@/features/board/lib/move-card';
+import { moveBack, moveCard, placeOf } from '@/features/board/lib/move-card';
 import type { LoadedColumn } from '@/features/board/lib/move-card';
 import { buildBoardCard } from '@/test/board';
 
@@ -150,5 +150,39 @@ describe('moveCard (BRD-3 optimistic reorder)', () => {
 
     expect(keysOf(moved)?.[Status.IN_PROGRESS]).toEqual([['WEB-4'], ['WEB-5', 'WEB-3']]);
     expect(moved?.[0]?.total).toBe(3);
+  });
+});
+
+describe('placeOf and moveBack (putting a refused move back)', () => {
+  it('BRD-2: placeOf gives the column and neighbours', () => {
+    expect(placeOf(board(), 'WEB-4')).toEqual({
+      ticketKey: 'WEB-4',
+      status: Status.IN_PROGRESS,
+      beforeKey: 'WEB-3',
+      afterKey: 'WEB-5',
+    });
+    expect(placeOf(board(), 'WEB-99')).toBeNull();
+  });
+
+  it('BRD-2: moveBack goes next to the old neighbour that is still there', () => {
+    const origin = placeOf(board(), 'WEB-4');
+    // WEB-4 went to To Do, then WEB-3 (its old card above) moved away too.
+    const now = [
+      column(Status.TODO, [[...TODO_CARDS, buildBoardCard(4), buildBoardCard(3)]]),
+      column(Status.IN_PROGRESS, [IN_PROGRESS_CARDS.slice(2)]),
+    ];
+
+    expect(origin && moveBack(now, origin)).toEqual({
+      ticketKey: 'WEB-4',
+      status: Status.IN_PROGRESS,
+      afterKey: 'WEB-5',
+    });
+  });
+
+  it('BRD-2: moveBack goes to the bottom when no old neighbour is left', () => {
+    const origin = placeOf(board(), 'WEB-1');
+    const now = [column(Status.TODO, [[]]), column(Status.DONE, [[...TODO_CARDS]])];
+
+    expect(origin && moveBack(now, origin)).toEqual({ ticketKey: 'WEB-1', status: Status.TODO });
   });
 });
