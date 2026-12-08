@@ -1,4 +1,9 @@
-import type { BoardCard, BoardColumn as BoardColumnData, Status } from '@mini-jira/shared';
+import type {
+  BoardCard,
+  BoardColumn as BoardColumnData,
+  BoardFilters,
+  Status,
+} from '@mini-jira/shared';
 import { useDroppable } from '@dnd-kit/core';
 import { Loader2Icon } from 'lucide-react';
 import { Fragment, useId, useState } from 'react';
@@ -26,6 +31,8 @@ export interface FocusRequest {
 
 interface BoardColumnProps {
   projectKey: string;
+  /** The board's quick filters (BRD-4), so "Load more" continues the filtered column. */
+  filters: BoardFilters;
   column: BoardColumnData;
   /** Shown in place of the cards when the column has none (the empty board, wireframe 03 G). */
   emptyState?: ReactNode;
@@ -69,6 +76,7 @@ function uniqueCards(pages: readonly BoardCard[][]): BoardCard[] {
  */
 export function BoardColumn({
   projectKey,
+  filters,
   column,
   emptyState,
   dropTarget,
@@ -83,6 +91,7 @@ export function BoardColumn({
   const [firstAddedIndex, setFirstAddedIndex] = useState<number | null>(null);
   const more = useMoreColumnCards({
     projectKey,
+    filters,
     status: column.status,
     firstCursor: column.nextCursor,
     enabled: isMoreRequested,
@@ -229,11 +238,11 @@ function DropSlot({ height }: { height: number }): ReactElement {
 
 /**
  * The column's frame, shared with the loading placeholder so both line up. The height fills
- * the screen below the project header (13.125rem: top bar, page padding, header, and the room
- * under the board), with a floor so a short window still shows a few cards. `relative` keeps the
+ * the screen below the project header (16.125rem: top bar, page padding, header, the quick
+ * filters row of BRD-4, and the room under the board), with a floor so a short window still shows a few cards. `relative` keeps the
  * heading's screen-reader-only text inside the column. Below 1024px a column keeps a usable
  * width (at most 80% of the screen, so the next one peeks in) and the board scrolls sideways
  * (wireframe 03 H); from 1024px the four share the width.
  */
 export const COLUMN_CLASSES =
-  'relative flex h-[max(20rem,calc(100dvh-13.125rem))] w-[min(18rem,80vw)] shrink-0 snap-start flex-col rounded-lg bg-muted lg:w-auto lg:min-w-0 lg:flex-1';
+  'relative flex h-[max(20rem,calc(100dvh-16.125rem))] w-[min(18rem,80vw)] shrink-0 snap-start flex-col rounded-lg bg-muted lg:w-auto lg:min-w-0 lg:flex-1';

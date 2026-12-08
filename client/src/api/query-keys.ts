@@ -1,4 +1,4 @@
-import type { Status } from '@mini-jira/shared';
+import type { BoardFilters, Status } from '@mini-jira/shared';
 
 /**
  * Query keys that more than one module uses, so they can't drift apart (architecture §5.1).
@@ -23,7 +23,10 @@ export function projectMembersQueryKey(
   return [...projectQueryKey(projectKey), 'members'];
 }
 
-/** A project's board (BRD-1). Under the project's key, so creating a ticket (TKT-1) refreshes it. */
+/**
+ * Every cached board of a project, whatever its filters (BRD-1, BRD-4). Under the project's key,
+ * so creating a ticket (TKT-1) refreshes them; a move (BRD-2) cancels and restores them as one.
+ */
 export function boardQueryKey(
   projectKey: string,
 ): readonly [...ReturnType<typeof projectQueryKey>, 'board'] {
@@ -31,16 +34,28 @@ export function boardQueryKey(
 }
 
 /**
+ * The board with one set of quick filters (BRD-4), `{}` for none. The filters are part of the
+ * key, so each filter set is cached on its own and switching back shows it at once.
+ */
+export function filteredBoardQueryKey(
+  projectKey: string,
+  filters: BoardFilters,
+): readonly [...ReturnType<typeof boardQueryKey>, BoardFilters] {
+  return [...boardQueryKey(projectKey), filters];
+}
+
+/**
  * The cards "Load more" added to one board column (BRD-1), from the board's `nextCursor` for that
- * column. Under the board's key, so refreshing the board refreshes them too; a move (BRD-2)
- * updates them in place.
+ * column. Under the filtered board's key (BRD-4: "load more" continues the filtered column), so
+ * refreshing the board refreshes them too; a move (BRD-2) updates them in place.
  */
 export function moreColumnCardsQueryKey(
   projectKey: string,
+  filters: BoardFilters,
   status: Status,
   firstCursor: string | null,
-): readonly [...ReturnType<typeof boardQueryKey>, 'column', Status, string | null] {
-  return [...boardQueryKey(projectKey), 'column', status, firstCursor];
+): readonly [...ReturnType<typeof filteredBoardQueryKey>, 'column', Status, string | null] {
+  return [...filteredBoardQueryKey(projectKey, filters), 'column', status, firstCursor];
 }
 
 /**
