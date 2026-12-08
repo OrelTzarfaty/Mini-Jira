@@ -93,4 +93,39 @@ test.describe('Reorder cards inside a column (BRD-3)', () => {
     await page.reload();
     await expect(toDoCards).toContainText([first, third, second]);
   });
+  test('BRD-3: the ⋯ menu moves a card up and down without dragging, disabled at the ends, and a reload shows the order', async ({
+    page,
+  }) => {
+    const [first, second, third] = keys;
+    const consoleErrors = collectPageErrors(page);
+    await page.goto(`/projects/${project.key}/board`);
+    const toDoCards = column(page, 'To Do').getByRole('listitem');
+    await expect(toDoCards).toContainText([first, second, third]);
+
+    // The top card can't go up, the bottom one can't go down.
+    await page.getByRole('button', { name: `Actions for ${first}` }).click();
+    await expect(page.getByRole('menuitem', { name: 'Move up' })).toBeDisabled();
+    await page.keyboard.press('Escape');
+    await page.getByRole('button', { name: `Actions for ${third}` }).click();
+    await expect(page.getByRole('menuitem', { name: 'Move down' })).toBeDisabled();
+    await page.keyboard.press('Escape');
+
+    await page.getByRole('button', { name: `Actions for ${first}` }).click();
+    await page.getByRole('menuitem', { name: 'Move down' }).click();
+
+    await expect(toDoCards).toContainText([second, first, third]);
+    // The focus stays on the moved card's ⋯ button, and screen readers hear where it went.
+    await expect(page.getByRole('button', { name: `Actions for ${first}` })).toBeFocused();
+    await expect(page.getByRole('status').filter({ hasText: `${first} moved` })).toHaveText(
+      `${first} moved to To Do, below ${second}.`,
+    );
+
+    await page.getByRole('button', { name: `Actions for ${third}` }).click();
+    await page.getByRole('menuitem', { name: 'Move up' }).click();
+    await expect(toDoCards).toContainText([second, third, first]);
+
+    await page.reload();
+    await expect(toDoCards).toContainText([second, third, first]);
+    expect(consoleErrors).toEqual([]);
+  });
 });
