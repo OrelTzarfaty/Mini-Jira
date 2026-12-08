@@ -55,33 +55,40 @@ function insertCard(
 }
 
 /**
- * The board right after a move (BRD-2), the same as the server will have it: the card leaves its
- * column and enters the target one, and both totals change. Pure, so the optimistic update is
- * easy to test. Returns null when the card isn't on the loaded board (nothing to show yet) or
- * stays in its column (reordering is BRD-3).
+ * The board right after a move (BRD-2, BRD-3), the same as the server will have it: the card
+ * leaves its place and enters the target column at its new place. A move to another column
+ * changes both totals; a reorder inside one column changes none. Pure, so the optimistic update
+ * is easy to test. Returns null when the card isn't on the loaded board (nothing to show yet).
  */
 export function moveCard(columns: readonly LoadedColumn[], move: CardMove): LoadedColumn[] | null {
   const card = findCard(columns, move.ticketKey);
 
-  if (!card || card.status === move.status) {
+  if (!card) {
     return null;
   }
 
   const movedCard: BoardCard = { ...card, status: move.status };
+  const isReorder = card.status === move.status;
 
   return columns.map((column) => {
-    if (column.status === card.status) {
-      return {
-        ...column,
-        total: column.total - 1,
-        pages: column.pages.map((page) => page.filter(({ key }) => key !== card.key)),
-      };
+    const isSource = column.status === card.status;
+    const isTarget = column.status === move.status;
+
+    if (!isSource && !isTarget) {
+      return column;
     }
 
-    if (column.status === move.status) {
-      return { ...column, total: column.total + 1, pages: insertCard(column, movedCard, move) };
-    }
+    // Taken out first, so a reorder inserts it among the other cards only.
+    const withoutCard: LoadedColumn = isSource
+      ? {
+          ...column,
+          total: isReorder ? column.total : column.total - 1,
+          pages: column.pages.map((page) => page.filter(({ key }) => key !== card.key)),
+        }
+      : { ...column, total: column.total + 1 };
 
-    return column;
+    return isTarget
+      ? { ...withoutCard, pages: insertCard(withoutCard, movedCard, move) }
+      : withoutCard;
   });
 }

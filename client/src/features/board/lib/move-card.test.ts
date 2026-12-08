@@ -100,8 +100,55 @@ describe('moveCard (BRD-2 optimistic move)', () => {
     });
   });
 
-  it('BRD-2: changes nothing (null) for a card that stays in its column or is not loaded', () => {
-    expect(moveCard(board(), { ticketKey: 'WEB-1', status: Status.TODO })).toBeNull();
+  it('BRD-2: changes nothing (null) for a card that is not loaded', () => {
     expect(moveCard(board(), { ticketKey: 'WEB-99', status: Status.DONE })).toBeNull();
+  });
+});
+
+describe('moveCard (BRD-3 optimistic reorder)', () => {
+  it('BRD-3: moves a card down inside its column and keeps the total', () => {
+    const moved = moveCard(board(), {
+      ticketKey: 'WEB-3',
+      status: Status.IN_PROGRESS,
+      beforeKey: 'WEB-4',
+      afterKey: 'WEB-5',
+    });
+
+    expect(keysOf(moved)?.[Status.IN_PROGRESS]).toEqual([['WEB-4', 'WEB-3', 'WEB-5']]);
+    expect(moved?.map(({ total }) => total)).toEqual([2, 3]);
+  });
+
+  it('BRD-3: moves a card to the top of its column', () => {
+    const moved = moveCard(board(), {
+      ticketKey: 'WEB-5',
+      status: Status.IN_PROGRESS,
+      afterKey: 'WEB-3',
+    });
+
+    expect(keysOf(moved)?.[Status.IN_PROGRESS]).toEqual([['WEB-5', 'WEB-3', 'WEB-4']]);
+  });
+
+  it('BRD-3: moves a card below the last one of its column', () => {
+    const moved = moveCard(board(), {
+      ticketKey: 'WEB-3',
+      status: Status.IN_PROGRESS,
+      beforeKey: 'WEB-5',
+    });
+
+    expect(keysOf(moved)?.[Status.IN_PROGRESS]).toEqual([['WEB-4', 'WEB-5', 'WEB-3']]);
+  });
+
+  it('BRD-3: moves a card from the first page to a page "Load more" added', () => {
+    const columns = [
+      column(Status.IN_PROGRESS, [IN_PROGRESS_CARDS.slice(0, 2), IN_PROGRESS_CARDS.slice(2)]),
+    ];
+    const moved = moveCard(columns, {
+      ticketKey: 'WEB-3',
+      status: Status.IN_PROGRESS,
+      beforeKey: 'WEB-5',
+    });
+
+    expect(keysOf(moved)?.[Status.IN_PROGRESS]).toEqual([['WEB-4'], ['WEB-5', 'WEB-3']]);
+    expect(moved?.[0]?.total).toBe(3);
   });
 });

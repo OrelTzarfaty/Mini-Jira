@@ -43,7 +43,8 @@ function whereItIs(
 }
 
 /**
- * What screen readers hear during a drag (BRD-2, WCAG 4.1.3), in the board's words. dnd-kit
+ * What screen readers hear during a drag (BRD-2, BRD-3, WCAG 4.1.3), in the board's words. A
+ * reorder says the same: the column and the card it lands below or above. dnd-kit
  * says them in its own live region. `currentTarget` is where the card would land right now, the
  * place the board shows (before this event changes it), so the drop message matches what
  * happens and an unchanged place isn't said again.

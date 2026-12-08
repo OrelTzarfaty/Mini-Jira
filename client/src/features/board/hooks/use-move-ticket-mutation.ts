@@ -53,7 +53,7 @@ function readLoadedColumns(
   });
 }
 
-/** Shows the move on the board at once (wireframe 03 C): the card and both column totals. */
+/** Shows the move on the board at once (wireframe 03 C): the card and the column totals. */
 function moveOnBoard(queryClient: QueryClient, projectKey: string, move: CardMove): void {
   const boardKey = boardQueryKey(projectKey);
   const board = queryClient.getQueryData<Board>(boardKey);
@@ -100,8 +100,9 @@ function moveOnBoard(queryClient: QueryClient, projectKey: string, move: CardMov
 }
 
 /**
- * Moves a ticket to another status column through `PATCH .../position` (BRD-2, architecture
- * §10.2): the board drag, the card's "Move to" menu, and the ticket page's status dropdown.
+ * Moves a ticket to another status column (BRD-2) or to another place in its column (BRD-3)
+ * through `PATCH .../position` (architecture §10.2): the board drag, the card's ⋯ menu, and the
+ * ticket page's status dropdown.
  * The body is the API's: the target `status` and the cards that end up right above
  * (`beforeKey`) and below (`afterKey`) it; neither puts it at the bottom.
  *

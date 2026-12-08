@@ -77,10 +77,10 @@ interface BoardColumnsProps {
 }
 
 /**
- * The board's columns and moving cards between them (BRD-2, wireframe 03 C and D): drag with
- * the mouse, a long press on a phone, or the keyboard, or use a card's ⋯ menu. The card moves
- * at once and the server is told in the background; if it says no, the card goes back and a
- * message says why. Dropping a card in its own column changes nothing (reordering is BRD-3).
+ * The board's columns and moving cards between them (BRD-2) and inside one (BRD-3), wireframe
+ * 03 C and D: drag with the mouse, a long press on a phone, or the keyboard, or use a card's ⋯
+ * menu. The card moves at once and the server is told in the background; if it says no, the
+ * card goes back and a message says why. Dropping a card where it started changes nothing.
  */
 export function BoardColumns({
   projectKey,

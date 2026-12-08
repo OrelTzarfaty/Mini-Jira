@@ -70,30 +70,45 @@ function centerY(rect: ClientRect): number {
 }
 
 /**
+ * Whether the target is where the card already is: in its own column, right next to itself
+ * (the neighbours of the card under it still count the dragged card).
+ */
+function isStartingPlace(card: BoardCard, target: DropTarget): boolean {
+  return (
+    target.status === card.status && (target.beforeKey === card.key || target.afterKey === card.key)
+  );
+}
+
+/**
  * The drop target for the card being dragged over `over`, or null when the drop wouldn't move
- * it: nothing under it, or its own column (reordering inside a column is BRD-3). Over a card,
- * the dragged card goes above or below it, whichever side its middle is on; over a column's
- * empty space, below its last loaded card. So a drop at the end of a column with unloaded cards
- * lands right below the last card the user sees, not after cards they can't see.
+ * it: nothing under it, or the place it started from. Over a card, the dragged card goes above
+ * or below it, whichever side its middle is on; over a column's empty space, below its last
+ * loaded card. So a drop at the end of a column with unloaded cards lands right below the last
+ * card the user sees, not after cards they can't see. The target may be the card's own column:
+ * that reorders it (BRD-3).
  */
 export function dropTargetFor(active: Active, over: Over | null): DropTarget | null {
   const card = draggedCard(active);
-  const target = over ? dropData(over) : null;
+  const data = over ? dropData(over) : null;
 
-  if (!card || !over || !target || target.status === card.status) {
+  if (!card || !over || !data) {
     return null;
   }
 
-  if (target.type === 'column') {
-    return { status: target.status, beforeKey: target.lastKey, afterKey: null };
+  let target: DropTarget;
+
+  if (data.type === 'column') {
+    target = { status: data.status, beforeKey: data.lastKey, afterKey: null };
+  } else {
+    const draggedRect = active.rect.current.translated;
+    const isBelow = draggedRect !== null && centerY(draggedRect) > centerY(over.rect);
+
+    target = isBelow
+      ? { status: data.status, beforeKey: data.ticketKey, afterKey: data.nextKey }
+      : { status: data.status, beforeKey: data.previousKey, afterKey: data.ticketKey };
   }
 
-  const draggedRect = active.rect.current.translated;
-  const isBelow = draggedRect !== null && centerY(draggedRect) > centerY(over.rect);
-
-  return isBelow
-    ? { status: target.status, beforeKey: target.ticketKey, afterKey: target.nextKey }
-    : { status: target.status, beforeKey: target.previousKey, afterKey: target.ticketKey };
+  return isStartingPlace(card, target) ? null : target;
 }
 
 /** Whether two drop targets are the same place, so the board only re-renders on a change. */
