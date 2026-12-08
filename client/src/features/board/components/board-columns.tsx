@@ -63,7 +63,10 @@ const MEASURING: MeasuringConfiguration = {
 
 interface Drag {
   card: BoardCard;
-  /** The card's height, for the slot where it would land. */
+  /**
+   * The card's height, for the slot where it would land. dnd-kit measures the card just after
+   * the pick-up, so it is 0 until the first move event.
+   */
   height: number;
   target: DropTarget | null;
 }
@@ -107,10 +110,19 @@ export function BoardColumns({
 
   function handleDragMove({ active, over }: DragMoveEvent | DragOverEvent): void {
     const target = dropTargetFor(active, over);
+    const measuredHeight = active.rect.current.initial?.height;
 
-    setDrag((current) =>
-      current && !isSameDropTarget(current.target, target) ? { ...current, target } : current,
-    );
+    setDrag((current) => {
+      if (!current) {
+        return current;
+      }
+
+      const height = measuredHeight ?? current.height;
+
+      return isSameDropTarget(current.target, target) && height === current.height
+        ? current
+        : { ...current, target, height };
+    });
   }
 
   // The card lands where the slot was shown, so the drop matches what the user saw.
