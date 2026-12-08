@@ -119,13 +119,19 @@ interface MockMoveTicketOptions {
   error?: { status: number; code: ErrorCode; message: string };
   /** Hold the answer until the test calls answer(), to see the move before the server agrees. */
   hold?: boolean;
+  /** The moved ticket's new updatedAt (a move saves the ticket, CON-1); else TEST_TICKET's. */
+  updatedAt?: string;
 }
 
 /**
  * Makes PATCH .../tickets/:ticketKey/position (BRD-2) answer with the moved ticket in its new
  * status, or with the error. Returns the bodies it was sent.
  */
-export function mockMoveTicket({ error, hold = false }: MockMoveTicketOptions = {}): {
+export function mockMoveTicket({
+  error,
+  hold = false,
+  updatedAt = TEST_TICKET.updatedAt,
+}: MockMoveTicketOptions = {}): {
   bodies: unknown[];
   answer: () => void;
 } {
@@ -158,6 +164,7 @@ export function mockMoveTicket({ error, hold = false }: MockMoveTicketOptions = 
         key,
         number: Number(key.split('-')[1]),
         status: body.status,
+        updatedAt,
       });
     }),
   );

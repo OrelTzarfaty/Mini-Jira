@@ -1,6 +1,6 @@
 import { ticketSchema } from '@mini-jira/shared';
 import type { Board, BoardColumn, MoveTicketFormValues, Ticket } from '@mini-jira/shared';
-import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { useIsMutating, useMutation, useQueryClient } from '@tanstack/react-query';
 import type { InfiniteData, QueryClient, UseMutationResult } from '@tanstack/react-query';
 import { z } from 'zod';
 
@@ -34,6 +34,22 @@ export function moveMutationKey(projectKey: string): readonly unknown[] {
 }
 
 const movedTicketSchema = z.object({ ticketKey: z.string() });
+
+/**
+ * Whether a move of this ticket is waiting for the server (CON-1). Until it answers, the ticket on
+ * screen is optimistic: the new status with the old `updatedAt`, a version the server never had.
+ * The move gives the ticket a new `updatedAt`, so an edit started from the optimistic ticket
+ * would be refused as a conflict with the user's own move.
+ */
+export function useIsTicketMoving(projectKey: string, ticketKey: string): boolean {
+  const movesOfTicket = useIsMutating({
+    mutationKey: moveMutationKey(projectKey),
+    predicate: (mutation) =>
+      movedTicketSchema.safeParse(mutation.state.variables).data?.ticketKey === ticketKey,
+  });
+
+  return movesOfTicket > 0;
+}
 
 /**
  * Whether the same ticket was moved again after `variables`' move, and that move is still
