@@ -3,6 +3,7 @@ import {
   ErrorCode,
   MOVE_NEIGHBOR_IS_MOVED_TICKET_MESSAGE,
   MOVE_NEIGHBOR_NOT_IN_COLUMN_MESSAGE,
+  MOVE_NEIGHBORS_SAME_MESSAGE,
   PROJECT_NOT_FOUND_MESSAGE,
   Status,
   TICKET_NOT_FOUND_MESSAGE,
@@ -166,6 +167,113 @@ describe('PATCH /api/projects/:projectKey/tickets/:ticketKey/position (BRD-2, BR
 
       expect(edit.status).toBe(409);
       expect(edit.body).toMatchObject({ error: { code: ErrorCode.EDIT_CONFLICT } });
+    });
+  });
+
+  // The column starts as WEB-1 .. WEB-5 (top to bottom); every move stays in To Do.
+  describe('reorder within one column (BRD-3)', () => {
+    const KEYS = ['WEB-1', 'WEB-2', 'WEB-3', 'WEB-4', 'WEB-5'] as const;
+    /** The stored rows of every card except the moved one, to prove a move writes one row. */
+    const othersThan = (moved: string): Promise<{ rank: string; updatedAt: Date }[]> =>
+      Promise.all(KEYS.filter((key) => key !== moved).map(storedRow));
+
+    it.each([
+      ['up one', 'WEB-3', { beforeKey: 'WEB-1', afterKey: 'WEB-2' }, [1, 3, 2, 4, 5]],
+      ['down one', 'WEB-3', { beforeKey: 'WEB-4', afterKey: 'WEB-5' }, [1, 2, 4, 3, 5]],
+      ['to the top', 'WEB-3', { beforeKey: null, afterKey: 'WEB-1' }, [3, 1, 2, 4, 5]],
+      ['to the bottom', 'WEB-3', { beforeKey: 'WEB-5', afterKey: null }, [1, 2, 4, 5, 3]],
+      ['the top card to the bottom', 'WEB-1', { beforeKey: 'WEB-5' }, [2, 3, 4, 5, 1]],
+      ['the bottom card to the top', 'WEB-5', { afterKey: 'WEB-1' }, [5, 1, 2, 3, 4]],
+    ])('moves a card %s; only that row changes', async (_case, moved, neighbours, order) => {
+      const othersBefore = await othersThan(moved);
+
+      const response = await move(moved, { status: Status.TODO, ...neighbours });
+
+      expect(response.status).toBe(200);
+      expect(ticketSchema.parse(response.body).status).toBe(Status.TODO);
+      expect(await columnKeys(Status.TODO)).toEqual(order.map((number) => `WEB-${number}`));
+      expect(await othersThan(moved)).toEqual(othersBefore);
+    });
+
+    it.each([
+      [
+        'a middle card between its own neighbours',
+        'WEB-3',
+        { beforeKey: 'WEB-2', afterKey: 'WEB-4' },
+      ],
+      ['the top card above its own lower neighbour', 'WEB-1', { afterKey: 'WEB-2' }],
+      ['the bottom card below its own upper neighbour', 'WEB-5', { beforeKey: 'WEB-4' }],
+      ['the bottom card to the bottom (no neighbours)', 'WEB-5', {}],
+    ])(
+      'a move to the same spot (%s) is a 200 and keeps the order',
+      async (_case, moved, neighbours) => {
+        const othersBefore = await othersThan(moved);
+
+        const response = await move(moved, { status: Status.TODO, ...neighbours });
+
+        expect(response.status).toBe(200);
+        expect(await columnKeys(Status.TODO)).toEqual([...KEYS]);
+        expect(await othersThan(moved)).toEqual(othersBefore);
+      },
+    );
+
+    it('neighbours given in the wrong order (a stale view) put the card right below beforeKey', async () => {
+      const response = await move('WEB-2', {
+        status: Status.TODO,
+        beforeKey: 'WEB-4',
+        afterKey: 'WEB-1',
+      });
+
+      expect(response.status).toBe(200);
+      expect(await columnKeys(Status.TODO)).toEqual(['WEB-1', 'WEB-3', 'WEB-4', 'WEB-2', 'WEB-5']);
+    });
+
+    it('an afterKey in another column is a 400 on afterKey, and nothing moves', async () => {
+      await moveAllTo(Status.DONE, ['WEB-5']);
+      const rowsBefore = await Promise.all(['WEB-1', 'WEB-2', 'WEB-3', 'WEB-4'].map(storedRow));
+
+      const response = await move('WEB-2', {
+        status: Status.TODO,
+        beforeKey: 'WEB-4',
+        afterKey: 'WEB-5',
+      });
+
+      expectFieldError(response, 'afterKey', MOVE_NEIGHBOR_NOT_IN_COLUMN_MESSAGE);
+      expect(await Promise.all(['WEB-1', 'WEB-2', 'WEB-3', 'WEB-4'].map(storedRow))).toEqual(
+        rowsBefore,
+      );
+    });
+
+    it('the same card as both neighbours is a 400 on afterKey, and nothing moves', async () => {
+      const response = await move('WEB-4', {
+        status: Status.TODO,
+        beforeKey: 'WEB-2',
+        afterKey: 'WEB-2',
+      });
+
+      expectFieldError(response, 'afterKey', MOVE_NEIGHBORS_SAME_MESSAGE);
+      expect(await columnKeys(Status.TODO)).toEqual([...KEYS]);
+    });
+
+    it('30 moves into the same gap (right below the top card) keep the column ordered', async () => {
+      // Each move puts a card between WEB-1 and the card now right below it, so the gap under
+      // WEB-1 keeps shrinking, and the expected order is easy to follow.
+      const expected: string[] = [...KEYS];
+      for (let index = 0; index < 30; index += 1) {
+        const moved = KEYS[1 + (index % 4)];
+        const rest = expected.filter((key) => key !== moved);
+        const response = await move(moved, {
+          status: Status.TODO,
+          beforeKey: 'WEB-1',
+          afterKey: rest[1],
+        });
+        expect(response.status).toBe(200);
+        expected.splice(0, expected.length, rest[0], moved, ...rest.slice(1));
+      }
+
+      expect(await columnKeys(Status.TODO)).toEqual(expected);
+      const ranks = await Promise.all(KEYS.map(async (key) => (await storedRow(key)).rank));
+      expect(new Set(ranks).size).toBe(ranks.length);
     });
   });
 
