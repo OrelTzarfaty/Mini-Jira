@@ -7,6 +7,7 @@ import { Button } from '@/components/ui/button';
 import {
   DropdownMenu,
   DropdownMenuContent,
+  DropdownMenuItem,
   DropdownMenuRadioGroup,
   DropdownMenuRadioItem,
   DropdownMenuSub,
@@ -21,15 +22,25 @@ interface CardMenuProps {
   /** Lets the board put the focus back here after a move from this menu. */
   ref?: Ref<HTMLButtonElement>;
   onMoveTo: (status: Status) => void;
+  /** Moves the card one place up in its column; null on the first card, so the item is off. */
+  onMoveUp: (() => void) | null;
+  /** Moves the card one place down in its column; null on the last card, so the item is off. */
+  onMoveDown: (() => void) | null;
 }
 
 /**
  * The card's ⋯ menu (wireframe 03 D): the way to move a card without dragging, by click, tap,
  * or keyboard (WCAG 2.5.7). "Move to" lists the four columns with a check on the current one;
- * picking another moves the card to the bottom of that column. Move up and Move down come with
- * BRD-3.
+ * picking another moves the card to the bottom of that column. Move up and Move down move it one
+ * place inside its column (BRD-3); each is disabled where the card can't go further.
  */
-export function CardMenu({ card, ref, onMoveTo }: CardMenuProps): ReactElement {
+export function CardMenu({
+  card,
+  ref,
+  onMoveTo,
+  onMoveUp,
+  onMoveDown,
+}: CardMenuProps): ReactElement {
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
@@ -61,6 +72,12 @@ export function CardMenu({ card, ref, onMoveTo }: CardMenuProps): ReactElement {
             </DropdownMenuRadioGroup>
           </DropdownMenuSubContent>
         </DropdownMenuSub>
+        <DropdownMenuItem disabled={!onMoveUp} onSelect={onMoveUp ?? undefined}>
+          Move up
+        </DropdownMenuItem>
+        <DropdownMenuItem disabled={!onMoveDown} onSelect={onMoveDown ?? undefined}>
+          Move down
+        </DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>
   );

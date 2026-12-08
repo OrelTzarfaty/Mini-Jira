@@ -155,9 +155,9 @@ export function BoardColumns({
               dropSlotHeight={drag?.height ?? 0}
               focusRequest={moves.focusRequest}
               onFocusDone={moves.clearFocusRequest}
-              onMoveTo={(card, status) => {
-                // The ⋯ menu: the bottom of the column (no neighbours), focus back on its ⋯.
-                moves.moveCard(card, { status }, 'menu');
+              onMenuMove={(card, move) => {
+                // The ⋯ menu: focus back on the card's ⋯ in its new place.
+                moves.moveCard(card, move, 'menu');
               }}
             />
           ))}
@@ -169,6 +169,10 @@ export function BoardColumns({
         </DragOverlay>
       </DndContext>
       <ToastMessage tone="error" message={moves.moveError} onDismiss={moves.dismissMoveError} />
+      {/* Always in the page, so the message is read when it changes. */}
+      <p role="status" className="sr-only">
+        {moves.menuMoveMessage}
+      </p>
     </>
   );
 }

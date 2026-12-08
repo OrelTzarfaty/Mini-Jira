@@ -1,3 +1,4 @@
+import type { MoveTicketFormValues } from '@mini-jira/shared';
 import type { Active, Announcements, Over, ScreenReaderInstructions } from '@dnd-kit/core';
 
 import { draggedCard, dropTargetFor, isSameDropTarget } from '@/features/board/lib/board-drag';
@@ -10,7 +11,8 @@ export const DRAG_INSTRUCTIONS: ScreenReaderInstructions = {
     'To move this ticket, press Space, choose a column and a place with the arrow keys, then press Space again to drop it. Press Escape to cancel. The ticket’s actions menu can move it too.',
 };
 
-function placeIn({ status, beforeKey, afterKey }: DropTarget): string {
+/** A card's place in the board's words: "To Do, below WEB-3" (also for the ⋯ menu's moves). */
+export function placeIn({ status, beforeKey, afterKey }: MoveTicketFormValues): string {
   const column = STATUS_LABELS[status];
 
   if (beforeKey) {

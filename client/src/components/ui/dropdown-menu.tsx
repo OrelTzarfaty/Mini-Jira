@@ -3,7 +3,7 @@ import { cn } from 'cn';
 import { DropdownMenu as DropdownMenuPrimitive } from 'radix-ui';
 import { CheckIcon, ChevronRightIcon } from 'lucide-react';
 
-// Changed from shadcn/ui: only the parts the app uses (the board card's ⋯ menu, BRD-2), and the
+// Changed from shadcn/ui: only the parts the app uses (the board card's ⋯ menu, BRD-2, BRD-3), and the
 // items have no outline-hidden, so the global focus ring shows on the item the keyboard is on
 // (DESIGN.md "Focus ring"). The ring sits inside the item (-outline-offset-2), because the menu
 // clips anything outside it.
@@ -45,6 +45,19 @@ function DropdownMenuContent({
         {...props}
       />
     </DropdownMenuPrimitive.Portal>
+  );
+}
+
+function DropdownMenuItem({
+  className,
+  ...props
+}: React.ComponentProps<typeof DropdownMenuPrimitive.Item>): React.JSX.Element {
+  return (
+    <DropdownMenuPrimitive.Item
+      data-slot="dropdown-menu-item"
+      className={cn(ITEM_CLASSES, className)}
+      {...props}
+    />
   );
 }
 
@@ -122,6 +135,7 @@ export {
   DropdownMenu,
   DropdownMenuTrigger,
   DropdownMenuContent,
+  DropdownMenuItem,
   DropdownMenuRadioGroup,
   DropdownMenuRadioItem,
   DropdownMenuSub,

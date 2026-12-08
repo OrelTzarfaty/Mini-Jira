@@ -19,10 +19,12 @@ interface MovableTicketCardProps {
   focusTarget?: CardFocusTarget;
   onFocused: () => void;
   onMoveTo: (status: Status) => void;
+  onMoveUp: (() => void) | null;
+  onMoveDown: (() => void) | null;
 }
 
 /**
- * A board card that can be dragged and dropped on (BRD-2): the card is the drag handle (mouse,
+ * A board card that can be dragged and dropped on (BRD-2, BRD-3): the card is the drag handle (mouse,
  * a long press on a phone, or Space on the keyboard), and its ⋯ menu moves it without dragging.
  * While it is dragged, its place shows an empty dashed slot (wireframe 03 C); the link stays in
  * the page underneath, so a keyboard drag keeps its focus.
@@ -35,6 +37,8 @@ export function MovableTicketCard({
   focusTarget,
   onFocused,
   onMoveTo,
+  onMoveUp,
+  onMoveDown,
 }: MovableTicketCardProps): ReactElement {
   const dropData: CardDropData = {
     type: 'card',
@@ -83,6 +87,8 @@ export function MovableTicketCard({
             card={card}
             ref={focusTarget === 'menu' ? focusOnce : undefined}
             onMoveTo={onMoveTo}
+            onMoveUp={onMoveUp}
+            onMoveDown={onMoveDown}
           />
         }
       />
