@@ -372,7 +372,7 @@ Sprint 5 · Size M · Status: To do · Depends on BRD-2
 - [ ] QA · E2E: Move up / Move down reorder a card without dragging
 
 ### BRD-4 · Quick filters
-Sprint 5 · Size S · Status: To do · Depends on BRD-1
+Sprint 5 · Size S · Status: In progress · Depends on BRD-1
 - [ ] BE · Board filters: `assignee=me`, `type`, `priority`
 - [ ] FE · Filter bar: "Only my tickets", type, priority
 - [ ] QA · Each filter alone and combined
