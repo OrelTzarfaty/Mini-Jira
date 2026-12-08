@@ -1,13 +1,16 @@
 import { boardColumnSchema } from '@mini-jira/shared';
-import type { BoardColumn, Status } from '@mini-jira/shared';
+import type { BoardColumn, BoardFilters, Status } from '@mini-jira/shared';
 import { useInfiniteQuery } from '@tanstack/react-query';
 import type { InfiniteData, UseInfiniteQueryResult } from '@tanstack/react-query';
 
 import { apiRequest } from '@/api/client';
 import { moreColumnCardsQueryKey } from '@/api/query-keys';
+import { boardFiltersQuery } from '@/features/board/lib/board-filters';
 
 interface MoreColumnCardsOptions {
   projectKey: string;
+  /** The board's quick filters (BRD-4): the extra cards must match them too. */
+  filters: BoardFilters;
   status: Status;
   /** The column's `nextCursor` from the board: where the extra cards start (null: no more). */
   firstCursor: string | null;
@@ -23,15 +26,18 @@ interface MoreColumnCardsOptions {
  */
 export function useMoreColumnCards({
   projectKey,
+  filters,
   status,
   firstCursor,
   enabled,
 }: MoreColumnCardsOptions): UseInfiniteQueryResult<InfiniteData<BoardColumn>> {
+  const filtersQuery = boardFiltersQuery(filters);
+
   return useInfiniteQuery({
-    queryKey: moreColumnCardsQueryKey(projectKey, status, firstCursor),
+    queryKey: moreColumnCardsQueryKey(projectKey, filters, status, firstCursor),
     queryFn: ({ pageParam, signal }) =>
       apiRequest(
-        `/projects/${encodeURIComponent(projectKey)}/board/columns/${status}?cursor=${encodeURIComponent(pageParam)}`,
+        `/projects/${encodeURIComponent(projectKey)}/board/columns/${status}?cursor=${encodeURIComponent(pageParam)}${filtersQuery ? `&${filtersQuery}` : ''}`,
         { schema: boardColumnSchema, signal },
       ),
     initialPageParam: firstCursor ?? '',

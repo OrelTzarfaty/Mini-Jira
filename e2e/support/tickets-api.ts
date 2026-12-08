@@ -12,6 +12,8 @@ export interface TicketInput {
   type?: 'TASK' | 'BUG' | 'STORY';
   priority?: 'LOW' | 'MEDIUM' | 'HIGH' | 'CRITICAL';
   dueDate?: string;
+  /** TKT-5: the assignee's user id (a project member); missing means unassigned. */
+  assigneeId?: string;
 }
 
 /** Sends `POST /api/projects/:projectKey/tickets` (TKT-1) and returns the new ticket's key. */

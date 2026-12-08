@@ -1,11 +1,18 @@
-import { ticketSchema } from '@mini-jira/shared';
-import type { Board, BoardColumn, MoveTicketFormValues, Ticket } from '@mini-jira/shared';
+import { boardFiltersSchema, ticketSchema } from '@mini-jira/shared';
+import type {
+  Board,
+  BoardColumn,
+  BoardFilters,
+  MoveTicketFormValues,
+  Ticket,
+} from '@mini-jira/shared';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import type { InfiniteData, QueryClient, QueryKey, UseMutationResult } from '@tanstack/react-query';
 
 import { apiRequest } from '@/api/client';
 import {
   boardQueryKey,
+  filteredBoardQueryKey,
   moreColumnCardsQueryKey,
   PROJECTS_QUERY_KEY,
   ticketQueryKey,
@@ -32,11 +39,12 @@ function moveMutationKey(projectKey: string): readonly unknown[] {
 function readLoadedColumns(
   queryClient: QueryClient,
   projectKey: string,
+  filters: BoardFilters,
   board: Board,
 ): { column: BoardColumn; more: InfiniteData<BoardColumn> | undefined; loaded: LoadedColumn }[] {
   return board.columns.map((column) => {
     const more = queryClient.getQueryData<InfiniteData<BoardColumn>>(
-      moreColumnCardsQueryKey(projectKey, column.status, column.nextCursor),
+      moreColumnCardsQueryKey(projectKey, filters, column.status, column.nextCursor),
     );
     const lastPage = more?.pages.at(-1);
 
@@ -53,16 +61,45 @@ function readLoadedColumns(
   });
 }
 
-/** Shows the move on the board at once (wireframe 03 C): the card and both column totals. */
-function moveOnBoard(queryClient: QueryClient, projectKey: string, move: CardMove): void {
-  const boardKey = boardQueryKey(projectKey);
+/**
+ * The filter sets of the project's boards in the cache (BRD-4), read back from their keys
+ * (`[...board, filters]`; the "Load more" keys under them are longer).
+ */
+function cachedBoardFilters(queryClient: QueryClient, projectKey: string): BoardFilters[] {
+  const prefix = boardQueryKey(projectKey);
+
+  return queryClient
+    .getQueryCache()
+    .findAll({ queryKey: prefix })
+    .flatMap(({ queryKey }) => {
+      const filters =
+        queryKey.length === prefix.length + 1
+          ? boardFiltersSchema.safeParse(queryKey.at(-1))
+          : null;
+
+      return filters?.success ? [filters.data] : [];
+    });
+}
+
+/**
+ * Shows the move on one cached board at once (wireframe 03 C): the card and both column totals.
+ * The status is not a quick filter (BRD-4), so a card that matches a board's filters still
+ * matches them in its new column.
+ */
+function moveOnBoard(
+  queryClient: QueryClient,
+  projectKey: string,
+  filters: BoardFilters,
+  move: CardMove,
+): void {
+  const boardKey = filteredBoardQueryKey(projectKey, filters);
   const board = queryClient.getQueryData<Board>(boardKey);
 
   if (!board) {
     return;
   }
 
-  const columns = readLoadedColumns(queryClient, projectKey, board);
+  const columns = readLoadedColumns(queryClient, projectKey, filters, board);
   const moved = moveCard(
     columns.map(({ loaded }) => loaded),
     move,
@@ -86,7 +123,7 @@ function moveOnBoard(queryClient: QueryClient, projectKey: string, move: CardMov
     }
 
     queryClient.setQueryData<InfiniteData<BoardColumn>>(
-      moreColumnCardsQueryKey(projectKey, column.status, column.nextCursor),
+      moreColumnCardsQueryKey(projectKey, filters, column.status, column.nextCursor),
       {
         ...more,
         pages: more.pages.map((page, index) => ({
@@ -141,7 +178,11 @@ export function useMoveTicketMutation(
         [ticketKeyOfQuery, queryClient.getQueryData(ticketKeyOfQuery)],
       ];
 
-      moveOnBoard(queryClient, projectKey, { ticketKey, ...move });
+      // Every filter set of the board that has the card (BRD-4), so going back to one doesn't
+      // show the card in its old column until the refresh.
+      cachedBoardFilters(queryClient, projectKey).forEach((filters) => {
+        moveOnBoard(queryClient, projectKey, filters, { ticketKey, ...move });
+      });
       queryClient.setQueryData<Ticket>(ticketKeyOfQuery, (ticket) =>
         ticket ? { ...ticket, status: move.status } : ticket,
       );

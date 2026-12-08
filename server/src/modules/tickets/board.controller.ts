@@ -4,15 +4,16 @@ import {
   boardQuerySchema,
   INVALID_BOARD_CURSOR_MESSAGE,
 } from '@mini-jira/shared';
-import type { Board, BoardColumn } from '@mini-jira/shared';
+import type { Board, BoardColumn, BoardFilters } from '@mini-jira/shared';
 import type { RequestHandler } from 'express';
 
 import { decodeBoardCursor } from '../../lib/board-cursor.js';
 import type { BoardCursor } from '../../lib/board-cursor.js';
 import { ValidationError } from '../../lib/errors.js';
 import { requireProjectAccess } from '../../middleware/project-access.js';
+import { requireUserId } from '../../middleware/require-auth.js';
 import { parseParams, parseQuery } from '../../middleware/validate.js';
-import type { BoardService } from './board.service.js';
+import type { BoardFilter, BoardService } from './board.service.js';
 
 type GetBoardHandler = RequestHandler<{ projectKey: string }, Board>;
 type GetBoardColumnHandler = RequestHandler<{ projectKey: string; status: string }, BoardColumn>;
@@ -38,6 +39,14 @@ function parseCursor(cursor: string | undefined): BoardCursor | null {
   return decoded;
 }
 
+/**
+ * BRD-4: the filters of the query as the service needs them. `assignee=me` becomes the caller's
+ * id from the session, never an id the client sends.
+ */
+function toBoardFilter({ assignee, type, priority }: BoardFilters, userId: string): BoardFilter {
+  return { assigneeId: assignee === undefined ? undefined : userId, type, priority };
+}
+
 export function createBoardController(boardService: BoardService): BoardController {
   return {
     // BRD-1: loadProjectAccess already checked that the caller is a member. The input is parsed
@@ -45,18 +54,26 @@ export function createBoardController(boardService: BoardService): BoardControll
     // all the time and only members may see it, so no browser or shared cache keeps it.
     async getBoard(req, res) {
       const { project } = requireProjectAccess(req);
-      parseQuery(boardQuerySchema, req.query);
-      const board = await boardService.getBoard(project);
+      const filters = parseQuery(boardQuerySchema, req.query);
+      const board = await boardService.getBoard(
+        project,
+        toBoardFilter(filters, requireUserId(req)),
+      );
       res.set('Cache-Control', 'no-store');
       res.json(board);
     },
 
-    // BRD-1 "load more" for one column.
+    // BRD-1 "load more" for one column, with the board's filters (BRD-4).
     async getColumn(req, res) {
       const { project } = requireProjectAccess(req);
       const { status } = parseParams(boardColumnParamsSchema, req.params);
-      const { cursor } = parseQuery(boardColumnQuerySchema, req.query);
-      const column = await boardService.getColumn(project, status, parseCursor(cursor));
+      const { cursor, ...filters } = parseQuery(boardColumnQuerySchema, req.query);
+      const column = await boardService.getColumn(
+        project,
+        status,
+        toBoardFilter(filters, requireUserId(req)),
+        parseCursor(cursor),
+      );
       res.set('Cache-Control', 'no-store');
       res.json(column);
     },

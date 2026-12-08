@@ -1,5 +1,5 @@
 import { Status } from '@mini-jira/shared';
-import type { BoardCard, BoardColumn as BoardColumnData } from '@mini-jira/shared';
+import type { BoardCard, BoardColumn as BoardColumnData, BoardFilters } from '@mini-jira/shared';
 import {
   DndContext,
   DragOverlay,
@@ -70,9 +70,13 @@ interface Drag {
 
 interface BoardColumnsProps {
   projectKey: string;
+  /** The board's quick filters (BRD-4). */
+  filters: BoardFilters;
   columns: readonly BoardColumnData[];
   /** Shown in To Do when the board has no tickets at all (wireframe 03 G). */
   emptyState?: ReactNode;
+  /** Shown in every column without cards: "No tickets match the filters" (wireframe 03 F). */
+  emptyColumnState?: ReactNode;
   className: string;
 }
 
@@ -84,8 +88,10 @@ interface BoardColumnsProps {
  */
 export function BoardColumns({
   projectKey,
+  filters,
   columns,
   emptyState,
+  emptyColumnState,
   className,
 }: BoardColumnsProps): ReactElement {
   const moves = useBoardMoves(projectKey);
@@ -149,8 +155,11 @@ export function BoardColumns({
             <BoardColumn
               key={column.status}
               projectKey={projectKey}
+              filters={filters}
               column={column}
-              emptyState={column.status === Status.TODO ? emptyState : undefined}
+              emptyState={
+                (column.status === Status.TODO ? emptyState : undefined) ?? emptyColumnState
+              }
               dropTarget={drag?.target?.status === column.status ? drag.target : null}
               dropSlotHeight={drag?.height ?? 0}
               focusRequest={moves.focusRequest}

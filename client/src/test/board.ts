@@ -100,16 +100,17 @@ export function mockColumnPages(
 }
 
 /**
- * Opens the WEB board as a logged-in owner. The app retries a 5xx three times with growing
- * waits; the board's queries don't here, so the tests check the error states at once.
+ * Opens the WEB board as a logged-in owner, with the URL's query string if given (`?type=BUG`,
+ * the quick filters of BRD-4). The app retries a 5xx three times with growing waits; the board's
+ * queries don't here, so the tests check the error states at once.
  */
-export function renderBoard(): ReturnType<typeof renderRoute> {
+export function renderBoard(search = ''): ReturnType<typeof renderRoute> {
   mockLoggedIn();
   mockProject();
   const queryClient = createQueryClient();
   queryClient.setQueryDefaults(PROJECTS_QUERY_KEY, { retry: false });
 
-  return renderRoute(`/projects/${TEST_PROJECT.key}/board`, undefined, { queryClient });
+  return renderRoute(`/projects/${TEST_PROJECT.key}/board${search}`, undefined, { queryClient });
 }
 
 const MOVE_URL = '/api/projects/:projectKey/tickets/:ticketKey/position';
