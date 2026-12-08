@@ -368,7 +368,7 @@ Sprint 5 · Size M · Status: In progress · Depends on BRD-2
 - [x] FE · Drag to reorder inside a column (optimistic + rollback)
 - [x] FE · Card `⋯` menu: **Move up** / **Move down** (no drag needed; disabled at the top and bottom of the column) (wireframe 03 D)
 - [x] QA · Unit: rank between neighbors, at the top, at the bottom, many moves in the same spot
-- [ ] QA · E2E: order persists after refresh and is the same for a second user
+- [x] QA · E2E: order persists after refresh and is the same for a second user
 - [ ] QA · E2E: Move up / Move down reorder a card without dragging
 
 ### BRD-4 · Quick filters
