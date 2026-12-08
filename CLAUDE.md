@@ -117,7 +117,7 @@ Summary only — task-level status lives in [docs/backlog.md](docs/backlog.md).
 | Authentication | AUTH-1..4 | P0 | Done — AUTH-1..4 done (register, log in, log out, session survives refresh) |
 | Projects & members | PRJ-1..6 | P0 | Done — PRJ-1..6 done (create project, My Projects list, add and remove members, edit or delete a project, non-member access) |
 | Tickets | TKT-1..5 | P0 | Done — TKT-1..5 done (create, ticket page with its own URL and Copy link, edit with the `updatedAt` check, delete by reporter or owner, assign); the Estimate field waits for the mentor (DOC-5) |
-| Board | BRD-1..4 | P0 | In progress — BRD-1 (board columns): API and UI built (columns with totals, cards, "load more" per column, phone scrolling), in review; BRD-2 (drag a card to another column with the mouse, a long press, or the keyboard; card ⋯ "Move to"; optimistic with rollback and an error message; status dropdown on the ticket page, all through `PATCH …/position`): API and UI built, in review |
+| Board | BRD-1..4 | P0 | In progress — BRD-1 (board columns with totals, cards, "load more" per column, phone scrolling) and BRD-2 (drag a card to another column with the mouse, a long press, or the keyboard; card ⋯ "Move to"; optimistic with rollback and an error message; status dropdown on the ticket page, all through `PATCH …/position`) done; BRD-3 (reorder within a column) in progress |
 | Comments & activity | CMT-1..2, ACT-1 | P1 | Not started |
 | List, search, pagination | LST-1..4 | P1 | Not started |
 | My Work | MY-1 | P1 | Not started |
