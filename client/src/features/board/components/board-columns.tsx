@@ -63,7 +63,10 @@ const MEASURING: MeasuringConfiguration = {
 
 interface Drag {
   card: BoardCard;
-  /** The card's height, for the slot where it would land. */
+  /**
+   * The card's height, for the slot where it would land. dnd-kit measures the card just after
+   * the pick-up, so it is 0 until the first move event.
+   */
   height: number;
   target: DropTarget | null;
 }
@@ -77,10 +80,10 @@ interface BoardColumnsProps {
 }
 
 /**
- * The board's columns and moving cards between them (BRD-2, wireframe 03 C and D): drag with
- * the mouse, a long press on a phone, or the keyboard, or use a card's ⋯ menu. The card moves
- * at once and the server is told in the background; if it says no, the card goes back and a
- * message says why. Dropping a card in its own column changes nothing (reordering is BRD-3).
+ * The board's columns and moving cards between them (BRD-2) and inside one (BRD-3), wireframe
+ * 03 C and D: drag with the mouse, a long press on a phone, or the keyboard, or use a card's ⋯
+ * menu. The card moves at once and the server is told in the background; if it says no, the
+ * card goes back and a message says why. Dropping a card where it started changes nothing.
  */
 export function BoardColumns({
   projectKey,
@@ -107,10 +110,19 @@ export function BoardColumns({
 
   function handleDragMove({ active, over }: DragMoveEvent | DragOverEvent): void {
     const target = dropTargetFor(active, over);
+    const measuredHeight = active.rect.current.initial?.height;
 
-    setDrag((current) =>
-      current && !isSameDropTarget(current.target, target) ? { ...current, target } : current,
-    );
+    setDrag((current) => {
+      if (!current) {
+        return current;
+      }
+
+      const height = measuredHeight ?? current.height;
+
+      return isSameDropTarget(current.target, target) && height === current.height
+        ? current
+        : { ...current, target, height };
+    });
   }
 
   // The card lands where the slot was shown, so the drop matches what the user saw.
@@ -155,9 +167,9 @@ export function BoardColumns({
               dropSlotHeight={drag?.height ?? 0}
               focusRequest={moves.focusRequest}
               onFocusDone={moves.clearFocusRequest}
-              onMoveTo={(card, status) => {
-                // The ⋯ menu: the bottom of the column (no neighbours), focus back on its ⋯.
-                moves.moveCard(card, { status }, 'menu');
+              onMenuMove={(card, move) => {
+                // The ⋯ menu: focus back on the card's ⋯ in its new place.
+                moves.moveCard(card, move, 'menu');
               }}
             />
           ))}
@@ -169,6 +181,10 @@ export function BoardColumns({
         </DragOverlay>
       </DndContext>
       <ToastMessage tone="error" message={moves.moveError} onDismiss={moves.dismissMoveError} />
+      {/* Always in the page, so the message is read when it changes. */}
+      <p role="status" className="sr-only">
+        {moves.menuMoveMessage}
+      </p>
     </>
   );
 }

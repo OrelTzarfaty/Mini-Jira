@@ -1,7 +1,6 @@
-import type { Locator, Page } from '@playwright/test';
-
 import { registerThroughApi } from '../support/auth-api.js';
 import type { StorageState } from '../support/auth-api.js';
+import { card, centerOf, column, dragCardTo, justAboveBottomOf } from '../support/board-page.js';
 import { expect, test } from '../support/fixtures.js';
 import { collectPageErrors } from '../support/page-errors.js';
 import { createProjectThroughApi } from '../support/projects-api.js';
@@ -16,39 +15,6 @@ import {
 // ("Move to", WCAG 2.5.7). The card moves at once and the server is told in the background; a
 // reload shows what the server saved. Each test registers its own owner and project and creates
 // its tickets through the API: KEY-1, KEY-2, ... in To Do, in that order.
-
-/** A column by its status name; its accessible name also holds the total ("To Do 3 tickets"). */
-function column(page: Page, status: string): Locator {
-  return page.getByRole('region', { name: new RegExp(`^${status} \\d+ tickets?$`) });
-}
-
-/** A card's link by its key ("WEB-1" doesn't match "WEB-10"). */
-function card(page: Page, ticketKey: string): Locator {
-  return page.getByRole('link', { name: new RegExp(`\\b${ticketKey}\\b`) });
-}
-
-async function centerOf(locator: Locator): Promise<{ x: number; y: number }> {
-  const box = await locator.boundingBox();
-  if (!box) {
-    throw new Error('The element is not on screen');
-  }
-
-  return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
-}
-
-/**
- * Drags the card with the mouse, as a user does: press on its middle, move a little (a drag
- * starts after 5px, so a click still opens the ticket), move to the point, and let go there.
- * The dragged card's middle follows the pointer, so the point decides where it lands.
- */
-async function dragCardTo(page: Page, from: Locator, to: { x: number; y: number }): Promise<void> {
-  const start = await centerOf(from);
-  await page.mouse.move(start.x, start.y);
-  await page.mouse.down();
-  await page.mouse.move(start.x + 10, start.y, { steps: 2 });
-  await page.mouse.move(to.x, to.y, { steps: 12 });
-  await page.mouse.up();
-}
 
 test.describe('Move a card to another column (BRD-2)', () => {
   let ownerSession: StorageState;
@@ -97,14 +63,7 @@ test.describe('Move a card to another column (BRD-2)', () => {
     await expect(inReviewCards).toContainText([second, third]);
 
     // Just inside the bottom edge of KEY-2: below it, above KEY-3.
-    const upper = await card(page, second).boundingBox();
-    if (!upper) {
-      throw new Error('KEY-2 is not on screen');
-    }
-    await dragCardTo(page, card(page, first), {
-      x: upper.x + upper.width / 2,
-      y: upper.y + upper.height - 8,
-    });
+    await dragCardTo(page, card(page, first), await justAboveBottomOf(card(page, second)));
 
     await expect(inReviewCards).toContainText([second, first, third]);
     await page.reload();
@@ -191,14 +150,7 @@ test.describe('Move a card to another column (BRD-2)', () => {
 
     // Someone else moves KEY-2 away, so the board's "below KEY-2" no longer exists.
     await moveTicketThroughApi(ownerSession, project.key, second, { status: 'DONE' });
-    const neighbour = await card(page, second).boundingBox();
-    if (!neighbour) {
-      throw new Error('KEY-2 is not on screen');
-    }
-    await dragCardTo(page, card(page, first), {
-      x: neighbour.x + neighbour.width / 2,
-      y: neighbour.y + neighbour.height - 8,
-    });
+    await dragCardTo(page, card(page, first), await justAboveBottomOf(card(page, second)));
 
     await expect(page.getByRole('alert')).toHaveText(
       `Couldn't move ${first} — the board changed meanwhile. Try again.`,

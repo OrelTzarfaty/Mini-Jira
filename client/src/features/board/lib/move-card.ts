@@ -55,33 +55,86 @@ function insertCard(
 }
 
 /**
- * The board right after a move (BRD-2), the same as the server will have it: the card leaves its
- * column and enters the target one, and both totals change. Pure, so the optimistic update is
- * easy to test. Returns null when the card isn't on the loaded board (nothing to show yet) or
- * stays in its column (reordering is BRD-3).
+ * The board right after a move (BRD-2, BRD-3), the same as the server will have it: the card
+ * leaves its place and enters the target column at its new place. A move to another column
+ * changes both totals; a reorder inside one column changes none. Pure, so the optimistic update
+ * is easy to test. Returns null when the card isn't on the loaded board (nothing to show yet).
  */
 export function moveCard(columns: readonly LoadedColumn[], move: CardMove): LoadedColumn[] | null {
   const card = findCard(columns, move.ticketKey);
 
-  if (!card || card.status === move.status) {
+  if (!card) {
     return null;
   }
 
   const movedCard: BoardCard = { ...card, status: move.status };
+  const isReorder = card.status === move.status;
 
   return columns.map((column) => {
-    if (column.status === card.status) {
+    const isSource = column.status === card.status;
+    const isTarget = column.status === move.status;
+
+    if (!isSource && !isTarget) {
+      return column;
+    }
+
+    // Taken out first, so a reorder inserts it among the other cards only.
+    const withoutCard: LoadedColumn = isSource
+      ? {
+          ...column,
+          total: isReorder ? column.total : column.total - 1,
+          pages: column.pages.map((page) => page.filter(({ key }) => key !== card.key)),
+        }
+      : { ...column, total: column.total + 1 };
+
+    return isTarget
+      ? { ...withoutCard, pages: insertCard(withoutCard, movedCard, move) }
+      : withoutCard;
+  });
+}
+
+/** Where a card is on the loaded board: its column and the cards right above and below it. */
+export function placeOf(columns: readonly LoadedColumn[], ticketKey: string): CardMove | null {
+  for (const column of columns) {
+    const cards = column.pages.flat();
+    const index = cards.findIndex(({ key }) => key === ticketKey);
+
+    if (index !== -1) {
       return {
-        ...column,
-        total: column.total - 1,
-        pages: column.pages.map((page) => page.filter(({ key }) => key !== card.key)),
+        ticketKey,
+        status: column.status,
+        beforeKey: cards[index - 1]?.key ?? null,
+        afterKey: cards[index + 1]?.key ?? null,
       };
     }
+  }
 
-    if (column.status === move.status) {
-      return { ...column, total: column.total + 1, pages: insertCard(column, movedCard, move) };
-    }
+  return null;
+}
 
-    return column;
-  });
+/**
+ * The move that puts a card back where it was (`origin`) after the server refused its move: next
+ * to the same card as before if that card is still in the column, else at the bottom. Other
+ * moves may have happened meanwhile, so it starts from the board as it is now, and undoes only
+ * this card's move, not theirs. The refetch after the last move puts every card in the server's
+ * order.
+ */
+export function moveBack(columns: readonly LoadedColumn[], origin: CardMove): CardMove {
+  const keysInColumn = new Set(
+    columns
+      .find(({ status }) => status === origin.status)
+      ?.pages.flat()
+      .map(({ key }) => key)
+      .filter((key) => key !== origin.ticketKey),
+  );
+  const isThere = (key: string | null | undefined): key is string =>
+    key !== null && key !== undefined && keysInColumn.has(key);
+
+  if (isThere(origin.beforeKey)) {
+    return { ticketKey: origin.ticketKey, status: origin.status, beforeKey: origin.beforeKey };
+  }
+
+  return isThere(origin.afterKey)
+    ? { ticketKey: origin.ticketKey, status: origin.status, afterKey: origin.afterKey }
+    : { ticketKey: origin.ticketKey, status: origin.status };
 }

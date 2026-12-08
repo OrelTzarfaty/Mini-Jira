@@ -10,6 +10,7 @@ import { DocumentTitle } from '@/components/document-title';
 import { ErrorState } from '@/components/error-state';
 import { ToastMessage } from '@/components/toast-message';
 import { Button } from '@/components/ui/button';
+import { useIsTicketMoving } from '@/features/board/hooks/use-move-ticket-mutation';
 import { useCurrentProject } from '@/features/projects/hooks/use-project';
 import { AssignToMeButton } from '@/features/tickets/components/assign-to-me-button';
 import { CopyLinkButton } from '@/features/tickets/components/copy-link-button';
@@ -42,6 +43,8 @@ export function TicketPage(): ReactElement {
   const ticketKey = useRouteParam('ticketKey');
   const { data: ticket, error, isError, isFetching, refetch } = useTicket(project.key, ticketKey);
   const [isEditing, setIsEditing] = useState(false);
+  // Edit waits for a status change to be saved, so the form starts from the saved version.
+  const isMoving = useIsTicketMoving(project.key, ticketKey);
   const editButtonRef = useRef<HTMLButtonElement>(null);
   const [savedMessage, setSavedMessage] = useAutoClearState<string>(SAVED_MESSAGE_DURATION_MS);
   const boardPath = `/projects/${project.key}/board`;
@@ -106,6 +109,7 @@ export function TicketPage(): ReactElement {
             <Button
               ref={editButtonRef}
               variant="outline"
+              disabled={isMoving}
               className="size-8 px-0 sm:w-auto sm:px-2.5"
               onClick={() => {
                 setIsEditing(true);

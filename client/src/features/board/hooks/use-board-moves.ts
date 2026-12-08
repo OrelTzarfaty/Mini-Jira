@@ -6,6 +6,7 @@ import { ApiError, isNotFoundError } from '@/api/api-error';
 import type { FocusRequest } from '@/features/board/components/board-column';
 import type { CardFocusTarget } from '@/features/board/components/movable-ticket-card';
 import { useMoveTicketMutation } from '@/features/board/hooks/use-move-ticket-mutation';
+import { placeIn } from '@/features/board/lib/drag-announcements';
 import { serverErrorMessage } from '@/lib/show-server-error';
 
 /** Why the server refused a move, in the words of wireframe 03 C. */
@@ -35,6 +36,11 @@ interface BoardMoves {
   /** The last refused move's message (wireframe 03 C); it stays until dismissed or a new move. */
   moveError: string | null;
   dismissMoveError: () => void;
+  /**
+   * What screen readers hear after a ⋯ menu move (WCAG 4.1.3): the focus goes back to the same
+   * ⋯ button, so without it they wouldn't know where the card went. A drag has dnd-kit's own.
+   */
+  menuMoveMessage: string | null;
   focusRequest: FocusRequest | null;
   clearFocusRequest: () => void;
 }
@@ -44,6 +50,7 @@ export function useBoardMoves(projectKey: string): BoardMoves {
   const moveTicket = useMoveTicketMutation(projectKey);
   const [moveError, setMoveError] = useState<string | null>(null);
   const [focusRequest, setFocusRequest] = useState<FocusRequest | null>(null);
+  const [menuMoveMessage, setMenuMoveMessage] = useState<string | null>(null);
 
   function moveCard(
     card: BoardCard,
@@ -51,6 +58,7 @@ export function useBoardMoves(projectKey: string): BoardMoves {
     focusTarget: CardFocusTarget | null,
   ): void {
     setMoveError(null);
+    setMenuMoveMessage(focusTarget === 'menu' ? `${card.key} moved to ${placeIn(move)}.` : null);
 
     if (focusTarget) {
       const hasNeighbors = Boolean(move.beforeKey ?? move.afterKey);
@@ -66,6 +74,7 @@ export function useBoardMoves(projectKey: string): BoardMoves {
     // another one meanwhile (mutate's own callbacks only run for the latest).
     void moveTicket.mutateAsync({ ticketKey: card.key, move }).catch((error: unknown) => {
       setMoveError(moveErrorMessage(card.key, error));
+      setMenuMoveMessage(null);
 
       if (focusTarget) {
         setFocusRequest({
@@ -81,6 +90,7 @@ export function useBoardMoves(projectKey: string): BoardMoves {
   return {
     moveCard,
     moveError,
+    menuMoveMessage,
     dismissMoveError: () => {
       setMoveError(null);
     },

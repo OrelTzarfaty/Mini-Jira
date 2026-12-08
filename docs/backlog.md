@@ -337,7 +337,7 @@ Sprint 4 · Size M · **Status: Done** — merged into `dev` in [#94](https://gi
 ## E5 · Board — Sprints 4–5
 
 ### BRD-1 · Board with one column per status
-Sprint 4 · Size L · Status: In progress · Depends on TKT-1
+Sprint 4 · Size L · **Status: Done** — merged into `dev` in [#91](https://github.com/OrelTzarfaty/Mini-Jira/pull/91) (`8d079f8`); full QA PASS · Depends on TKT-1
 AC (extra): up to 50 cards per column ordered by rank, "load more" per column; column headers show the total count.
 - [x] BE · `GET /api/projects/:projectKey/board`: per status → count + first 50 cards by rank
 - [x] BE · "Load more" for one column with a rank cursor
@@ -350,7 +350,7 @@ AC (extra): up to 50 cards per column ordered by rank, "load more" per column; c
 - [x] QA · "Load more" works on a column with 50+ cards
 
 ### BRD-2 · Drag a card to another column
-Sprint 5 · Size L · Status: In progress · Depends on BRD-1
+Sprint 5 · Size L · **Status: Done** — merged into `dev` in [#95](https://github.com/OrelTzarfaty/Mini-Jira/pull/95) (`b3a4f91`); light QA PASS · Depends on BRD-1
 AC (extra): no conflict check on moves ("last move wins").
 - [x] BE · Shared `moveTicketSchema` `{ status, beforeKey?, afterKey? }`
 - [x] BE · `PATCH …/tickets/:ticketKey/position`: server computes the rank, updates one row
@@ -363,13 +363,13 @@ AC (extra): no conflict check on moves ("last move wins").
 - [x] QA · E2E: server rejection (e.g. ticket deleted in another session) → the card returns with an error
 
 ### BRD-3 · Reorder cards within a column
-Sprint 5 · Size M · Status: To do · Depends on BRD-2
-- [ ] BE · Same `position` endpoint within one column; validate the neighbors belong to that column
-- [ ] FE · Drag to reorder inside a column (optimistic + rollback)
-- [ ] FE · Card `⋯` menu: **Move up** / **Move down** (no drag needed; disabled at the top and bottom of the column) (wireframe 03 D)
-- [ ] QA · Unit: rank between neighbors, at the top, at the bottom, many moves in the same spot
-- [ ] QA · E2E: order persists after refresh and is the same for a second user
-- [ ] QA · E2E: Move up / Move down reorder a card without dragging
+Sprint 5 · Size M · Status: In review (all tasks done, PR pending) · Depends on BRD-2
+- [x] BE · Same `position` endpoint within one column; validate the neighbors belong to that column
+- [x] FE · Drag to reorder inside a column (optimistic + rollback)
+- [x] FE · Card `⋯` menu: **Move up** / **Move down** (no drag needed; disabled at the top and bottom of the column) (wireframe 03 D)
+- [x] QA · Unit: rank between neighbors, at the top, at the bottom, many moves in the same spot
+- [x] QA · E2E: order persists after refresh and is the same for a second user
+- [x] QA · E2E: Move up / Move down reorder a card without dragging
 
 ### BRD-4 · Quick filters
 Sprint 5 · Size S · Status: To do · Depends on BRD-1

@@ -1,4 +1,9 @@
-import type { BoardCard, BoardColumn as BoardColumnData, Status } from '@mini-jira/shared';
+import type {
+  BoardCard,
+  BoardColumn as BoardColumnData,
+  MoveTicketFormValues,
+  Status,
+} from '@mini-jira/shared';
 import { useDroppable } from '@dnd-kit/core';
 import { Loader2Icon } from 'lucide-react';
 import { Fragment, useId, useState } from 'react';
@@ -35,7 +40,8 @@ interface BoardColumnProps {
   dropSlotHeight: number;
   focusRequest: FocusRequest | null;
   onFocusDone: () => void;
-  onMoveTo: (card: BoardCard, status: Status) => void;
+  /** A move from a card's ⋯ menu: Move to, Move up, or Move down. */
+  onMenuMove: (card: BoardCard, move: MoveTicketFormValues) => void;
 }
 
 /** Where the drop slot goes among the cards: right below `beforeKey`, else right above `afterKey`. */
@@ -49,6 +55,33 @@ function dropSlotIndex(cards: readonly BoardCard[], { beforeKey, afterKey }: Dro
   const afterIndex = cards.findIndex(({ key }) => key === afterKey);
 
   return afterIndex === -1 ? cards.length : afterIndex;
+}
+
+/**
+ * Move up (BRD-3): right above the card above it. Null for the first card.
+ */
+function moveUp(cards: readonly BoardCard[], index: number): MoveTicketFormValues | null {
+  const cardAbove = cards[index - 1];
+  const card = cards[index];
+
+  return cardAbove && card
+    ? { status: card.status, beforeKey: cards[index - 2]?.key ?? null, afterKey: cardAbove.key }
+    : null;
+}
+
+/**
+ * Move down (BRD-3): right below the card below it. Null for the last loaded card, also when
+ * the column has unloaded cards: the request needs a neighbour's key, and the client doesn't
+ * know the next one until "Load more" shows it. With only `beforeKey` (the card below is the
+ * last loaded one), the server puts the card right below it, above whatever it has next.
+ */
+function moveDown(cards: readonly BoardCard[], index: number): MoveTicketFormValues | null {
+  const cardBelow = cards[index + 1];
+  const card = cards[index];
+
+  return cardBelow && card
+    ? { status: card.status, beforeKey: cardBelow.key, afterKey: cards[index + 2]?.key ?? null }
+    : null;
 }
 
 /**
@@ -75,7 +108,7 @@ export function BoardColumn({
   dropSlotHeight,
   focusRequest,
   onFocusDone,
-  onMoveTo,
+  onMenuMove,
 }: BoardColumnProps): ReactElement {
   const headingId = useId();
   const [isMoreRequested, setIsMoreRequested] = useState(false);
@@ -160,24 +193,41 @@ export function BoardColumn({
           emptyState
         ) : (
           <ul className="flex flex-col gap-2">
-            {cards.map((card, index) => (
-              <Fragment key={card.id}>
-                {index === slotIndex && <DropSlot height={dropSlotHeight} />}
-                <MovableTicketCard
-                  projectKey={projectKey}
-                  card={card}
-                  previousKey={cards[index - 1]?.key ?? null}
-                  nextKey={cards[index + 1]?.key ?? null}
-                  focusTarget={focusTargetAt(index)}
-                  onFocused={() => {
-                    handleFocused(index);
-                  }}
-                  onMoveTo={(status) => {
-                    onMoveTo(card, status);
-                  }}
-                />
-              </Fragment>
-            ))}
+            {cards.map((card, index) => {
+              const up = moveUp(cards, index);
+              const down = moveDown(cards, index);
+
+              return (
+                <Fragment key={card.id}>
+                  {index === slotIndex && <DropSlot height={dropSlotHeight} />}
+                  <MovableTicketCard
+                    projectKey={projectKey}
+                    card={card}
+                    previousKey={cards[index - 1]?.key ?? null}
+                    nextKey={cards[index + 1]?.key ?? null}
+                    focusTarget={focusTargetAt(index)}
+                    onFocused={() => {
+                      handleFocused(index);
+                    }}
+                    onMoveTo={(status) => {
+                      onMenuMove(card, { status });
+                    }}
+                    onMoveUp={
+                      up &&
+                      (() => {
+                        onMenuMove(card, up);
+                      })
+                    }
+                    onMoveDown={
+                      down &&
+                      (() => {
+                        onMenuMove(card, down);
+                      })
+                    }
+                  />
+                </Fragment>
+              );
+            })}
             {slotIndex === cards.length && <DropSlot height={dropSlotHeight} />}
           </ul>
         )}

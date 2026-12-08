@@ -1,3 +1,4 @@
+import type { MoveTicketFormValues } from '@mini-jira/shared';
 import type { Active, Announcements, Over, ScreenReaderInstructions } from '@dnd-kit/core';
 
 import { draggedCard, dropTargetFor, isSameDropTarget } from '@/features/board/lib/board-drag';
@@ -10,7 +11,8 @@ export const DRAG_INSTRUCTIONS: ScreenReaderInstructions = {
     'To move this ticket, press Space, choose a column and a place with the arrow keys, then press Space again to drop it. Press Escape to cancel. The ticket’s actions menu can move it too.',
 };
 
-function placeIn({ status, beforeKey, afterKey }: DropTarget): string {
+/** A card's place in the board's words: "To Do, below WEB-3" (also for the ⋯ menu's moves). */
+export function placeIn({ status, beforeKey, afterKey }: MoveTicketFormValues): string {
   const column = STATUS_LABELS[status];
 
   if (beforeKey) {
@@ -43,7 +45,8 @@ function whereItIs(
 }
 
 /**
- * What screen readers hear during a drag (BRD-2, WCAG 4.1.3), in the board's words. dnd-kit
+ * What screen readers hear during a drag (BRD-2, BRD-3, WCAG 4.1.3), in the board's words. A
+ * reorder says the same: the column and the card it lands below or above. dnd-kit
  * says them in its own live region. `currentTarget` is where the card would land right now, the
  * place the board shows (before this event changes it), so the drop message matches what
  * happens and an unchanged place isn't said again.
