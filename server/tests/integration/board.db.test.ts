@@ -220,7 +220,7 @@ describe('GET /api/projects/:projectKey/board (BRD-1)', () => {
     it('BRD-1: an outsider gets 404 and no board data, even with a bad query', async () => {
       await insertTickets(matrix, [{ status: Status.TODO, rank: 'a0' }]);
 
-      for (const query of ['', '?assignee=me']) {
+      for (const query of ['', '?assignee=me', '?type=NOPE']) {
         const response = await getBoard('outsider', query);
 
         expect(response.status).toBe(404);
@@ -239,14 +239,14 @@ describe('GET /api/projects/:projectKey/board (BRD-1)', () => {
       });
     });
 
-    it('BRD-1: unknown query parameters get 400 (the filters come with BRD-4)', async () => {
-      const response = await getBoard('member', '?assignee=me');
+    it('BRD-1: unknown query parameters get 400', async () => {
+      const response = await getBoard('member', '?status=TODO');
 
       expect(response.status).toBe(400);
       expect(response.body).toMatchObject({
         error: {
           code: ErrorCode.VALIDATION_ERROR,
-          details: [{ field: 'assignee', message: 'Unknown field' }],
+          details: [{ field: 'status', message: 'Unknown field' }],
         },
       });
     });

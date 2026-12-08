@@ -203,20 +203,43 @@ describe('GET /api/openapi.json', () => {
     ]);
   });
 
-  it('BRD-1: documents the board and load-more endpoints with their parameters and responses', async () => {
+  it('BRD-1, BRD-4: documents the board and load-more endpoints with their parameters and responses', async () => {
     const spec = await getSpec();
     const board = spec.paths['/projects/{projectKey}/board']?.get;
     const column = spec.paths['/projects/{projectKey}/board/columns/{status}']?.get;
+    // BRD-4: both endpoints take the quick filters, so "load more" keeps the filter.
+    const filters: unknown[] = [
+      expect.objectContaining({
+        name: 'assignee',
+        in: 'query',
+        required: false,
+        schema: { type: 'string', enum: ['me'] },
+      }),
+      expect.objectContaining({
+        name: 'type',
+        in: 'query',
+        required: false,
+        schema: { type: 'string', enum: ['TASK', 'BUG', 'STORY'], example: 'BUG' },
+      }),
+      expect.objectContaining({
+        name: 'priority',
+        in: 'query',
+        required: false,
+        schema: { type: 'string', enum: ['LOW', 'MEDIUM', 'HIGH', 'CRITICAL'], example: 'HIGH' },
+      }),
+    ];
 
     expect(Object.keys(board?.responses ?? {})).toEqual(['200', '400', '401', '404', '500']);
     expect(board?.parameters).toEqual([
       expect.objectContaining({ name: 'projectKey', in: 'path', required: true }),
+      ...filters,
     ]);
     expect(Object.keys(column?.responses ?? {})).toEqual(['200', '400', '401', '404', '500']);
     expect(column?.parameters).toEqual([
       expect.objectContaining({ name: 'projectKey', in: 'path', required: true }),
       expect.objectContaining({ name: 'status', in: 'path', required: true }),
       expect.objectContaining({ name: 'cursor', in: 'query', required: false }),
+      ...filters,
     ]);
     expect(Object.keys(spec.components.schemas)).toEqual(
       expect.arrayContaining(['Board', 'BoardColumn']),

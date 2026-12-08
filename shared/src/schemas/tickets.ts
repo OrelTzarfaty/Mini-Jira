@@ -64,8 +64,12 @@ const ticketDescriptionSchema = z
   .nullable()
   .transform(blankToNull);
 
-const ticketTypeSchema = z.enum(TicketType, 'Type must be TASK, BUG or STORY');
-const ticketPrioritySchema = z.enum(Priority, 'Priority must be LOW, MEDIUM, HIGH or CRITICAL');
+// Also the board's quick filters (BRD-4), so a bad value gets the same message everywhere.
+export const ticketTypeSchema = z.enum(TicketType, 'Type must be TASK, BUG or STORY');
+export const ticketPrioritySchema = z.enum(
+  Priority,
+  'Priority must be LOW, MEDIUM, HIGH or CRITICAL',
+);
 const ticketStatusSchema = z.enum(Status, 'Status must be TODO, IN_PROGRESS, IN_REVIEW or DONE');
 // TKT-5: a user id, or null for "nobody". That the user is a member of the project is a service
 // rule (it needs the database), checked in the same transaction as the write.

@@ -1,6 +1,7 @@
 import {
   addMemberSchema,
   ASSIGNEE_NOT_MEMBER_MESSAGE,
+  BOARD_ASSIGNEE_ME,
   BOARD_COLUMN_LIMIT,
   BOARD_CURSOR_MAX_LENGTH,
   BOARD_STATUSES,
@@ -20,6 +21,7 @@ import {
   MOVE_NEIGHBOR_NOT_IN_COLUMN_MESSAGE,
   moveTicketSchema,
   PAGE_SIZE,
+  Priority,
   PROJECT_SEARCH_MAX_LENGTH,
   projectDetailSchema,
   projectListPageSchema,
@@ -30,6 +32,7 @@ import {
   TICKET_TITLE_MAX_LENGTH,
   TICKET_UPDATE_EMPTY_MESSAGE,
   ticketSchema,
+  TicketType,
   updateProjectSchema,
   updateTicketSchema,
 } from '@mini-jira/shared';
@@ -192,6 +195,32 @@ const BOARD_CURSOR_PARAMETER = {
     "The column's nextCursor from the previous answer, sent back as it is (an opaque value). Without it, the column starts from the top",
   schema: { type: 'string', minLength: 1, maxLength: BOARD_CURSOR_MAX_LENGTH },
 };
+
+// BRD-4: the board's quick filters, on the board and on "load more" (so it keeps the filter).
+const BOARD_FILTER_PARAMETERS = [
+  {
+    name: 'assignee',
+    in: 'query',
+    required: false,
+    description:
+      'Only my tickets: keeps only the tickets assigned to the caller. The only value is "me"',
+    schema: { type: 'string', enum: [BOARD_ASSIGNEE_ME] },
+  },
+  {
+    name: 'type',
+    in: 'query',
+    required: false,
+    description: 'Keeps only the tickets of this type (one value)',
+    schema: { type: 'string', enum: Object.values(TicketType), example: 'BUG' },
+  },
+  {
+    name: 'priority',
+    in: 'query',
+    required: false,
+    description: 'Keeps only the tickets with this priority (one value)',
+    schema: { type: 'string', enum: Object.values(Priority), example: 'HIGH' },
+  },
+];
 
 const BOARD_NO_STORE_HEADER = {
   'Cache-Control': {
@@ -585,13 +614,13 @@ export function createOpenApiSpec(): Record<string, unknown> {
           tags: ['Board'],
           operationId: 'getBoard',
           summary: "Get the project's board: four columns with their first cards",
-          description: `BRD-1. Any member of the project (OWNER or MEMBER) may see the board. Always returns the four columns in workflow order (TODO, IN_PROGRESS, IN_REVIEW, DONE), also when a column is empty. Each column has total (all of its tickets, for the header count), items (its first ${BOARD_COLUMN_LIMIT} cards, in the board order that every user sees) and nextCursor (send it to the "load more" endpoint for the next cards; null when there are no more). Cards have only what a card shows (no description). Takes no query parameters yet (the filters come with BRD-4): unknown ones are rejected. A project that does not exist and a project the caller is not a member of get the same 404.`,
+          description: `BRD-1. Any member of the project (OWNER or MEMBER) may see the board. Always returns the four columns in workflow order (TODO, IN_PROGRESS, IN_REVIEW, DONE), also when a column is empty. Each column has total (all of its tickets, for the header count), items (its first ${BOARD_COLUMN_LIMIT} cards, in the board order that every user sees) and nextCursor (send it to the "load more" endpoint for the next cards; null when there are no more). Cards have only what a card shows (no description). BRD-4 quick filters: assignee=me (only the caller's tickets), type and priority, each optional with one value, combined with AND; with filters on, every column has only the matching cards and its total counts only them. Send the same filters to "load more". An invalid filter value, a repeated filter or an unknown query parameter is rejected. A project that does not exist and a project the caller is not a member of get the same 404.`,
           security: [{ authCookie: [] }],
-          parameters: [PROJECT_KEY_PARAMETER],
+          parameters: [PROJECT_KEY_PARAMETER, ...BOARD_FILTER_PARAMETERS],
           responses: {
             '200': { ...jsonResponse('The board', 'Board'), headers: BOARD_NO_STORE_HEADER },
             '400': jsonResponse(
-              'An unknown query parameter (VALIDATION_ERROR), with details[] on it',
+              'An invalid or repeated filter, or an unknown query parameter (VALIDATION_ERROR), with details[] on it',
               'ErrorResponse',
             ),
             '401': jsonResponse(
@@ -611,16 +640,21 @@ export function createOpenApiSpec(): Record<string, unknown> {
           tags: ['Board'],
           operationId: 'getBoardColumn',
           summary: 'Load more cards of one board column',
-          description: `BRD-1. Any member of the project may load more cards: the next ${BOARD_COLUMN_LIMIT} cards of the column after the cursor, in board order, with the column's total and the next cursor (null when there are no more). The cursor marks the last card the client has, so cards added or moved higher up in the meantime don't shift the next cards: none is skipped or shown twice. Unknown query parameters are rejected. A project that does not exist and a project the caller is not a member of get the same 404.`,
+          description: `BRD-1. Any member of the project may load more cards: the next ${BOARD_COLUMN_LIMIT} cards of the column after the cursor, in board order, with the column's total and the next cursor (null when there are no more). The cursor marks the last card the client has, so cards added or moved higher up in the meantime don't shift the next cards: none is skipped or shown twice. BRD-4: takes the same filters as the board (assignee=me, type, priority); send the ones the board was loaded with, so the next cards and the total match the filtered column. Invalid or repeated filters and unknown query parameters are rejected. A project that does not exist and a project the caller is not a member of get the same 404.`,
           security: [{ authCookie: [] }],
-          parameters: [PROJECT_KEY_PARAMETER, BOARD_STATUS_PARAMETER, BOARD_CURSOR_PARAMETER],
+          parameters: [
+            PROJECT_KEY_PARAMETER,
+            BOARD_STATUS_PARAMETER,
+            BOARD_CURSOR_PARAMETER,
+            ...BOARD_FILTER_PARAMETERS,
+          ],
           responses: {
             '200': {
               ...jsonResponse('The next cards of the column', 'BoardColumn'),
               headers: BOARD_NO_STORE_HEADER,
             },
             '400': jsonResponse(
-              'An unknown status, a cursor the API did not produce, or an unknown query parameter (VALIDATION_ERROR), with details[] on it',
+              'An unknown status, a cursor the API did not produce, an invalid or repeated filter, or an unknown query parameter (VALIDATION_ERROR), with details[] on it',
               'ErrorResponse',
             ),
             '401': jsonResponse(
