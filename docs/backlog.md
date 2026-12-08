@@ -363,7 +363,7 @@ AC (extra): no conflict check on moves ("last move wins").
 - [x] QA · E2E: server rejection (e.g. ticket deleted in another session) → the card returns with an error
 
 ### BRD-3 · Reorder cards within a column
-Sprint 5 · Size M · Status: In progress · Depends on BRD-2
+Sprint 5 · Size M · Status: In review (all tasks done, PR pending) · Depends on BRD-2
 - [x] BE · Same `position` endpoint within one column; validate the neighbors belong to that column
 - [x] FE · Drag to reorder inside a column (optimistic + rollback)
 - [x] FE · Card `⋯` menu: **Move up** / **Move down** (no drag needed; disabled at the top and bottom of the column) (wireframe 03 D)
